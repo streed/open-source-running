@@ -1,0 +1,48 @@
+<% splits = @activity.splits[split_unit_key] %>
+<% if splits.present? %>
+  <% type = ActivityType.for(@activity.activity_type) %>
+  <% min_pace = splits.map { |s| s["pace_s_per_unit"].to_i }.reject(&:zero?).min.to_f %>
+  <div class="card overflow-hidden">
+    <div class="card-pad flex items-center justify-between pb-3">
+      <p class="section-title">Splits</p>
+      <span class="text-xs faint">per <%= split_unit_label %></span>
+    </div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th><%= split_unit_label %></th>
+          <th>Pace</th>
+          <% if type.applies_gap? %><th class="hidden sm:table-cell">GAP</th><% end %>
+          <th class="hidden md:table-cell">Elev</th>
+          <th class="hidden sm:table-cell">HR</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% splits.each do |s| %>
+          <% pace = s["pace_s_per_unit"].to_i %>
+          <% width = (min_pace.positive? && pace.positive?) ? [(min_pace / pace * 100).round, 4].max : 0 %>
+          <tr>
+            <td class="tnum faint"><%= s["index"] %></td>
+            <td style="min-width: 9rem">
+              <div class="flex items-center gap-2">
+                <span class="tnum font-semibold" style="color: var(--text)"><%= format_split_pace(pace) %></span>
+                <% if s["is_fastest"] %><span class="chip chip-accent px-1.5 py-0">fastest</span><% end %>
+              </div>
+              <div class="mt-1.5 h-1.5 w-32 max-w-full overflow-hidden rounded-full" style="background: var(--surface-2)">
+                <div class="pace-bar <%= 'pace-bar-fast' if s['is_fastest'] %> h-full" style="width: <%= width %>%"></div>
+              </div>
+            </td>
+            <% if type.applies_gap? %>
+              <td class="tnum muted hidden sm:table-cell"><%= s["gap_s_per_unit"] ? format_split_pace(s["gap_s_per_unit"]) : "—" %></td>
+            <% end %>
+            <td class="tnum muted hidden md:table-cell">
+              <span style="color: var(--brand-sun)">↑ <%= s["elevation_gain_m"].to_i %></span>
+              <span class="faint">↓ <%= s["elevation_loss_m"].to_i %></span>
+            </td>
+            <td class="tnum muted hidden sm:table-cell"><%= s["avg_heart_rate"] || "—" %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>

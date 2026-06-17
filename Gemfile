@@ -39,6 +39,11 @@ gem "thruster", require: false
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
 gem "image_processing", "~> 1.2"
 
+# S3-compatible object storage for Active Storage. Used everywhere uploads must
+# be shared across the web and Sidekiq worker processes: MinIO for local/home
+# self-hosting, Cloudflare R2 / AWS S3 / MinIO in the cloud. See config/storage.yml.
+gem "aws-sdk-s3", require: false
+
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
   gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
@@ -59,6 +64,16 @@ group :development do
 end
 gem "devise"
 gem "pundit"
+# OAuth2 connect flow for optional Garmin/Suunto activity import. omniauth-oauth2
+# pulls in the `oauth2` gem, which we also use for token refresh + API pulls.
+gem "omniauth"
+gem "omniauth-oauth2"
+gem "omniauth-rails_csrf_protection"
+# Strava bulk-export import: unzip the archive (rubyzip) and decode the per-file
+# formats it contains. GPX/TCX are XML (nokogiri, already present); FIT is binary
+# (fit4ruby — pure Ruby, no native toolchain needed).
+gem "rubyzip", require: "zip"
+gem "fit4ruby"
 gem "sidekiq"
 gem "sidekiq-cron"
 gem "redis", ">= 5.0"
@@ -92,4 +107,5 @@ end
 group :test do
   gem "shoulda-matchers"
   gem "simplecov", require: false
+  gem "webmock"
 end

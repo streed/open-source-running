@@ -1,0 +1,43 @@
+<% file_field_classes = "block w-full text-sm muted file:mr-4 file:rounded-lg file:border-0 file:bg-[var(--accent)] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-[var(--on-accent)]" %>
+<%= form_with model: activity, html: { multipart: true, class: "space-y-6" } do |f| %>
+  <% if activity.errors.any? %>
+    <div class="rounded-xl border px-4 py-3 text-sm <%= flash_classes('alert') %>">
+      <p class="font-medium"><%= pluralize(activity.errors.count, "error") %> prevented saving:</p>
+      <ul class="mt-1 list-inside list-disc"><% activity.errors.full_messages.each do |m| %><li><%= m %></li><% end %></ul>
+    </div>
+  <% end %>
+
+  <% if activity.new_record? %>
+    <div>
+      <%= f.label :gpx_file, "GPX file", class: "mb-1 block text-sm font-medium muted" %>
+      <%= f.file_field :gpx_file, accept: ".gpx,application/gpx+xml,application/xml", required: true, class: file_field_classes %>
+      <p class="mt-1 text-xs faint">Export a GPX from your watch or app. Files with per-point timestamps unlock pace, splits, zones, and shade.</p>
+    </div>
+  <% end %>
+
+  <div class="grid gap-4 sm:grid-cols-2">
+    <div>
+      <%= f.label :activity_type, "Activity type", class: "mb-1 block text-sm font-medium muted" %>
+      <%= f.select :activity_type, ActivityType.options, {}, class: field_classes %>
+    </div>
+    <div>
+      <%= f.label :title, class: "mb-1 block text-sm font-medium muted" %>
+      <%= f.text_field :title, placeholder: "Leave blank to use the GPX name", class: field_classes %>
+    </div>
+  </div>
+
+  <div>
+    <%= f.label :description, "Notes", class: "mb-1 block text-sm font-medium muted" %>
+    <%= f.text_area :description, rows: 3, class: field_classes %>
+  </div>
+
+  <div>
+    <%= f.label :photos, "Photos", class: "mb-1 block text-sm font-medium muted" %>
+    <%= f.file_field :photos, multiple: true, accept: "image/png,image/jpeg,image/webp", class: file_field_classes %>
+  </div>
+
+  <div class="flex items-center gap-3">
+    <%= f.submit(activity.new_record? ? "Upload activity" : "Save changes", class: "btn btn-primary") %>
+    <%= link_to "Cancel", (activity.new_record? ? activities_path : activity), class: "text-sm muted hover:opacity-80" %>
+  </div>
+<% end %>

@@ -1,0 +1,34 @@
+<% content_for :title, page_title("Import from Strava") %>
+<div class="mx-auto max-w-2xl space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text)">Import from Strava</h1>
+    <p class="mt-1 text-sm muted">Upload the ZIP from your Strava data export.</p>
+  </div>
+
+  <%= form_with model: @import, url: strava_imports_path, html: { multipart: true }, class: "space-y-6" do |f| %>
+    <% if @import.errors.any? %>
+      <div class="rounded-xl border px-4 py-3 text-sm <%= flash_classes('alert') %>">
+        <ul class="list-inside list-disc">
+          <% @import.errors.full_messages.each do |message| %><li><%= message %></li><% end %>
+        </ul>
+      </div>
+    <% end %>
+
+    <div class="card card-pad space-y-4">
+      <ol class="list-inside list-decimal space-y-1 text-sm muted">
+        <li>On Strava: <span class="font-medium" style="color: var(--text)">Settings → My Account → Download or Delete Your Account</span>.</li>
+        <li>Request your archive; Strava emails you a ZIP when it's ready.</li>
+        <li>Upload that ZIP below. We import GPX, TCX and FIT files and skip duplicates.</li>
+      </ol>
+
+      <div>
+        <%= f.label :archive, "Strava export (.zip)", class: "mb-1 block text-sm font-medium muted" %>
+        <%= f.file_field :archive, accept: ".zip,application/zip",
+              class: "block w-full text-sm muted file:mr-4 file:rounded-lg file:border-0 file:bg-[var(--accent)] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-[var(--on-accent)]" %>
+      </div>
+    </div>
+
+    <%= f.submit "Start import", class: "btn btn-primary" %>
+    <%= link_to "Cancel", integrations_path, class: "ml-2 text-sm muted hover:opacity-80" %>
+  <% end %>
+</div>

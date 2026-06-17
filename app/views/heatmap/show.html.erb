@@ -1,0 +1,29 @@
+<% content_for :title, page_title("Heatmap") %>
+<div class="space-y-6">
+  <div class="flex items-end justify-between gap-4">
+    <div>
+      <p class="section-title">Heatmap</p>
+      <h1 class="mt-1 text-2xl font-bold tracking-tight" style="color: var(--text)">Your routes</h1>
+    </div>
+    <% if @heatmap.any? %>
+      <p class="text-sm muted">
+        <%= number_with_delimiter(@heatmap.activity_count) %> <%= "route".pluralize(@heatmap.activity_count) %>
+        · <%= number_with_delimiter(@heatmap.point_count) %> points
+      </p>
+    <% end %>
+  </div>
+
+  <% if @heatmap.any? %>
+    <div class="card overflow-hidden">
+      <%= content_tag :div, "", class: "w-full", style: "height: 70vh", data: heatmap_data_attributes(@heatmap) %>
+    </div>
+    <% if @heatmap.truncated %>
+      <p class="text-xs faint">Showing your most recent routes — older activities are omitted to keep the map fast.</p>
+    <% end %>
+  <% else %>
+    <div class="card card-pad py-16 text-center">
+      <p class="muted">No routes to map yet.</p>
+      <%= link_to "Upload a GPX with a route", new_activity_path, class: "mt-2 inline-block font-semibold", style: "color: var(--accent)" %>
+    </div>
+  <% end %>
+</div>

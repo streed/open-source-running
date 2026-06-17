@@ -1,0 +1,46 @@
+<%# Auto-refresh while work is in flight so the page advances itself. %>
+<% if @activity.pending? || @activity.processing? %>
+  <% content_for :head do %><meta http-equiv="refresh" content="5"><% end %>
+<% end %>
+
+<%
+  shade_pending = Shade.enabled? && @activity.shade_analysis.nil?
+  steps = [
+    { label: "Uploaded", state: :done },
+    { label: "Parsing & metrics", state: @activity.processed? ? :done : (@activity.failed? ? :failed : :active) },
+    ({ label: "Shade analysis", state: @activity.shade_ready? ? :done : (@activity.processed? ? :active : :pending) } if Shade.enabled?),
+    { label: "Ready", state: @activity.processed? ? :done : :pending }
+  ].compact
+%>
+
+<div class="card card-pad">
+  <% if @activity.failed? %>
+    <div class="flex items-start gap-3">
+      <span class="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full chip-danger">!</span>
+      <div>
+        <p class="font-semibold" style="color: var(--text)">Processing failed</p>
+        <p class="mt-1 text-sm muted"><%= @activity.processing_error.presence || "Something went wrong while reading this file." %></p>
+        <%= button_to "Try again", reprocess_activity_path(@activity), method: :post, class: "btn btn-ghost mt-3 px-3 py-1.5 text-sm" %>
+      </div>
+    </div>
+  <% else %>
+    <div class="flex items-center gap-2">
+      <span class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" style="color: var(--accent)"></span>
+      <p class="font-semibold" style="color: var(--text)">Crunching the numbers…</p>
+    </div>
+    <ol class="mt-4 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
+      <% steps.each_with_index do |step, i| %>
+        <% if i.positive? %><span class="faint">→</span><% end %>
+        <li class="flex items-center gap-1.5">
+          <% if step[:state] == :done %>
+            <span style="color: #22c55e">✓</span><span class="muted"><%= step[:label] %></span>
+          <% elsif step[:state] == :active %>
+            <span class="h-2 w-2 animate-pulse rounded-full" style="background: var(--accent)"></span><span style="color: var(--text)"><%= step[:label] %></span>
+          <% else %>
+            <span class="faint"><%= step[:label] %></span>
+          <% end %>
+        </li>
+      <% end %>
+    </ol>
+  <% end %>
+</div>

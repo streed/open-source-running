@@ -1,31 +1,85 @@
 <!DOCTYPE html>
-<html>
+<html class="h-full">
   <head>
-    <title><%= content_for(:title) || "Open Source Running" %></title>
+    <title><%= content_for(:title).presence || page_title %></title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="application-name" content="Open Source Running">
-    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="application-name" content="<%= app_name %>">
+    <meta name="theme-color" content="#080d18">
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
 
+    <%# Apply the saved/system theme before paint to avoid a flash of the wrong theme. %>
+    <script nonce="<%= content_security_policy_nonce %>">
+      (function () {
+        try {
+          var t = localStorage.getItem("theme");
+          if (t === "dark" || (!t && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+            document.documentElement.classList.add("dark");
+          }
+        } catch (e) {}
+      })();
+    </script>
+
     <%= yield :head %>
 
-    <%# Enable PWA manifest for installable apps (make sure to enable in config/routes.rb too!) %>
-    <%#= tag.link rel: "manifest", href: pwa_manifest_path(format: :json) %>
-
-    <link rel="icon" href="/icon.png" type="image/png">
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="icon" href="/icon.png" type="image/png">
     <link rel="apple-touch-icon" href="/icon.png">
 
-    <%# Includes all stylesheet files in app/assets/stylesheets %>
-    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "tailwind", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "leaflet", "data-turbo-track": "reload" %>
+    <%= stylesheet_link_tag "application", "data-turbo-track": "reload" %>
     <%= javascript_importmap_tags %>
   </head>
 
-  <body>
-    <main class="container mx-auto mt-28 px-5 flex">
-      <%= yield %>
-    </main>
+  <body class="flex min-h-screen flex-col">
+    <header class="sticky top-0 z-30 border-b backdrop-blur"
+            style="border-color: var(--border); background-color: color-mix(in oklab, var(--surface) 78%, transparent);">
+      <nav class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+        <%= link_to root_path, class: "flex items-center gap-2.5 font-semibold", style: "color: var(--text)" do %>
+          <%= image_tag "/icon.svg", width: 34, height: 34, class: "h-[34px] w-[34px]", alt: app_name %>
+          <span class="text-[1.05rem] tracking-tight"><%= app_name %></span>
+        <% end %>
+
+        <div class="flex items-center gap-1.5">
+          <% if user_signed_in? %>
+            <div class="mr-1 hidden items-center gap-1 sm:flex">
+              <%= nav_link_to "Dashboard", dashboard_path %>
+              <%= nav_link_to "Activities", activities_path %>
+              <%= nav_link_to "Heatmap", heatmap_path %>
+              <%= nav_link_to "Connections", integrations_path %>
+              <%= nav_link_to "Settings", edit_profile_path %>
+            </div>
+            <%= render "shared/theme_toggle" %>
+            <%= link_to "Upload", new_activity_path, class: "btn btn-primary" %>
+            <%= button_to "Sign out", destroy_user_session_path, method: :delete, class: "nav-link" %>
+          <% else %>
+            <%= render "shared/theme_toggle" %>
+            <%= link_to "Sign in", new_user_session_path, class: "nav-link" %>
+            <%= link_to "Sign up", new_user_registration_path, class: "btn btn-primary" %>
+          <% end %>
+        </div>
+      </nav>
+    </header>
+
+    <% if notice || alert %>
+      <div class="mx-auto w-full max-w-6xl space-y-2 px-4 pt-4">
+        <% { "notice" => notice, "alert" => alert }.each do |level, message| %>
+          <% if message %>
+            <div class="rounded-xl border px-4 py-3 text-sm <%= flash_classes(level) %>"><%= message %></div>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+
+    <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-8"><%= yield %></main>
+
+    <footer class="mt-8 border-t" style="border-color: var(--border)">
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-6 text-xs faint">
+        <span><%= app_name %> · <%= AppConfig.tagline %></span>
+        <span>Shade by <a class="underline hover:opacity-80" href="https://shady.run">shady.run</a> · Maps © OpenStreetMap contributors</span>
+      </div>
+    </footer>
   </body>
 </html>

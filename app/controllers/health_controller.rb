@@ -1,5 +1,6 @@
 class HealthController < ApplicationController
   skip_before_action :authenticate_user!, raise: false
+  skip_before_action :require_setup, raise: false
 
   def show
     ActiveRecord::Base.connection.execute("SELECT 1")

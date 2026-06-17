@@ -1,0 +1,35 @@
+<div class="card card-pad">
+  <div class="mb-4 flex items-center justify-between">
+    <p class="section-title">Shade</p>
+    <% if shade.shade_percent %>
+      <div class="text-right leading-none">
+        <span class="metric-value" style="color: var(--brand-shade)"><%= shade.shade_percent.round %>%</span>
+        <span class="text-xs faint"> in shade</span>
+      </div>
+    <% end %>
+  </div>
+
+  <div class="flex h-3 w-full overflow-hidden rounded-full" style="background: var(--surface-2)">
+    <% ShadeAnalysis::CLASSIFICATIONS.each do |classification| %>
+      <% pct = shade.percent_for(classification) %>
+      <% if pct.positive? %>
+        <div style="width: <%= pct %>%; background-color: <%= ShadeAnalysis::COLORS[classification] %>" title="<%= classification %> <%= pct %>%"></div>
+      <% end %>
+    <% end %>
+  </div>
+
+  <div class="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
+    <% ShadeAnalysis::CLASSIFICATIONS.each do |classification| %>
+      <div class="flex items-center gap-2">
+        <span class="h-2.5 w-2.5 rounded-sm" style="background-color: <%= ShadeAnalysis::COLORS[classification] %>"></span>
+        <span class="capitalize muted"><%= classification %></span>
+        <span class="ml-auto tnum" style="color: var(--text)"><%= shade.percent_for(classification) %>%</span>
+      </div>
+    <% end %>
+  </div>
+
+  <% if shade.warnings.present? %>
+    <p class="mt-3 inline-block chip chip-warn">Note: <%= Array(shade.warnings).join(", ") %></p>
+  <% end %>
+  <p class="mt-3 text-xs faint">Terrain + tree-canopy model from <a class="underline" href="https://shady.run">shady.run</a>. Buildings and weather are not modeled.</p>
+</div>

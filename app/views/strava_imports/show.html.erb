@@ -1,0 +1,15 @@
+<% content_for :title, page_title("Strava import") %>
+
+<div class="mx-auto max-w-2xl space-y-6">
+  <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text)">Strava import</h1>
+
+  <%# Only this frame re-renders while the import runs (see import_progress_controller). %>
+  <%= turbo_frame_tag dom_id(@import, :status), class: "block" do %>
+    <%= render "status", import: @import %>
+  <% end %>
+
+  <div class="flex gap-3">
+    <%= link_to "View activities", activities_path, class: "btn btn-primary" %>
+    <%= link_to "Back to connections", integrations_path, class: "btn btn-ghost" %>
+  </div>
+</div>

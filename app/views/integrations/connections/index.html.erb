@@ -1,0 +1,58 @@
+<% content_for :title, page_title("Connections") %>
+<div class="mx-auto max-w-2xl space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text)">Connections &amp; imports</h1>
+    <p class="mt-1 text-sm muted">Bring activities in automatically, or import your history in bulk.</p>
+  </div>
+
+  <% if @providers.any? %>
+    <div class="card card-pad space-y-4">
+      <p class="section-title">Connected accounts</p>
+      <ul class="list-divided">
+        <% @providers.each do |provider| %>
+          <% connection = @connections[provider.key] %>
+          <li class="flex items-center justify-between gap-4 py-4">
+            <div>
+              <p class="font-semibold" style="color: var(--text)"><%= provider.label %></p>
+              <% if connection&.connected? %>
+                <p class="text-sm text-emerald-600 dark:text-emerald-400">
+                  Connected<%= " · last synced #{time_ago_in_words(connection.last_synced_at)} ago" if connection.last_synced_at %>
+                </p>
+              <% elsif connection&.revoked? %>
+                <p class="text-sm text-rose-600 dark:text-rose-400">Access was revoked — reconnect to resume importing.</p>
+              <% elsif connection&.error? %>
+                <p class="text-sm text-rose-600 dark:text-rose-400">Last sync failed. Reconnect if it persists.</p>
+              <% else %>
+                <p class="text-sm faint">Not connected.</p>
+              <% end %>
+            </div>
+
+            <div class="flex shrink-0 items-center gap-2">
+              <% if connection&.connected? %>
+                <%= button_to "Disconnect", integrations_connection_path(connection), method: :delete, class: "btn btn-ghost px-3 py-2 text-sm" %>
+              <% else %>
+                <%= button_to "Connect #{provider.label}", "/auth/#{provider.key}", method: :post,
+                      data: { turbo: false }, class: "btn btn-primary px-3 py-2 text-sm" %>
+              <% end %>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+  <% else %>
+    <div class="card card-pad text-sm muted" style="border-style: dashed">
+      No live integrations are enabled on this instance. An operator can turn on Garmin or Suunto
+      sync by registering an OAuth app and setting the credentials (see the README).
+    </div>
+  <% end %>
+
+  <div class="card card-pad">
+    <p class="section-title">Import from Strava</p>
+    <p class="mt-2 text-sm muted">
+      Already on Strava? Request your archive under
+      <span class="font-medium" style="color: var(--text)">Settings → My Account → Download or Delete Your Account</span>,
+      then upload the ZIP here to import your whole history.
+    </p>
+    <%= link_to "Import a Strava export", new_strava_import_path, class: "btn btn-ghost mt-3 text-sm" %>
+  </div>
+</div>

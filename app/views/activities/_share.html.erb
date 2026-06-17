@@ -1,0 +1,24 @@
+<div class="card card-pad space-y-3">
+  <div class="flex items-center justify-between gap-4">
+    <div>
+      <p class="section-title">Share</p>
+      <% if @activity.shared? %>
+        <p class="mt-1 text-sm muted">Anyone with this link can view a read-only copy. The route's start &amp; end are hidden for privacy.</p>
+      <% else %>
+        <p class="mt-1 text-sm muted">Create a private, read-only link to share this activity.</p>
+      <% end %>
+    </div>
+    <div class="shrink-0">
+      <% if @activity.shared? %>
+        <%= button_to "Stop sharing", activity_share_path(@activity), method: :delete, class: "btn btn-ghost px-3 py-2 text-sm" %>
+      <% else %>
+        <%= button_to "Create link", activity_share_path(@activity), method: :post, class: "btn btn-primary px-3 py-2 text-sm" %>
+      <% end %>
+    </div>
+  </div>
+
+  <% if @activity.shared? %>
+    <input type="text" readonly value="<%= shared_activity_url(@activity.share_token) %>"
+           onfocus="this.select()" aria-label="Share link" class="<%= field_classes %>">
+  <% end %>
+</div>

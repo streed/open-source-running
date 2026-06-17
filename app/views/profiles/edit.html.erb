@@ -1,0 +1,79 @@
+<% content_for :title, page_title("Settings") %>
+<div class="mx-auto max-w-2xl space-y-6">
+  <div>
+    <p class="section-title">Profile</p>
+    <h1 class="mt-1 text-2xl font-bold tracking-tight" style="color: var(--text)">Settings</h1>
+  </div>
+
+  <%= form_with model: @user, url: profile_path, method: :patch, class: "space-y-6" do |f| %>
+    <% if @user.errors.any? %>
+      <div class="rounded-xl border px-4 py-3 text-sm <%= flash_classes('alert') %>">
+        <ul class="list-inside list-disc"><% @user.errors.full_messages.each do |m| %><li><%= m %></li><% end %></ul>
+      </div>
+    <% end %>
+
+    <div class="card card-pad space-y-4">
+      <div>
+        <%= f.label :name, class: "mb-1 block text-sm font-medium muted" %>
+        <%= f.text_field :name, class: field_classes %>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+          <%= f.label :unit_preference, "Units", class: "mb-1 block text-sm font-medium muted" %>
+          <%= f.select :unit_preference, [["Metric (km, m)", "metric"], ["Imperial (mi, ft)", "imperial"]], {}, class: field_classes %>
+        </div>
+        <div>
+          <%= f.label :time_zone, "Time zone", class: "mb-1 block text-sm font-medium muted" %>
+          <%= f.time_zone_select :time_zone, ActiveSupport::TimeZone.all, {}, class: field_classes %>
+        </div>
+      </div>
+    </div>
+
+    <div class="card card-pad space-y-4">
+      <p class="text-sm font-semibold" style="color: var(--text)">For heart-rate zones, effort &amp; calories</p>
+      <div class="grid gap-4 sm:grid-cols-3">
+        <div>
+          <%= f.label :weight_kg, "Weight (kg)", class: "mb-1 block text-sm font-medium muted" %>
+          <%= f.number_field :weight_kg, step: 0.1, class: field_classes %>
+        </div>
+        <div>
+          <%= f.label :max_heart_rate, "Max HR", class: "mb-1 block text-sm font-medium muted" %>
+          <%= f.number_field :max_heart_rate, class: field_classes %>
+        </div>
+        <div>
+          <%= f.label :resting_heart_rate, "Resting HR", class: "mb-1 block text-sm font-medium muted" %>
+          <%= f.number_field :resting_heart_rate, class: field_classes %>
+        </div>
+      </div>
+      <p class="text-xs faint">Max HR sets your zone boundaries; add a resting HR to switch to the Karvonen (heart-rate-reserve) model.</p>
+    </div>
+
+    <div class="card card-pad space-y-4">
+      <p class="text-sm font-semibold" style="color: var(--text)">Privacy</p>
+
+      <label class="flex items-start gap-3">
+        <%= f.check_box :mask_shared_routes, class: "mt-0.5 h-4 w-4" %>
+        <span>
+          <span class="block text-sm font-medium" style="color: var(--text)">Hide the start &amp; end of shared routes</span>
+          <span class="mt-0.5 block text-xs faint">On public share links, points near where a route starts and ends are trimmed so the map never reveals your home or usual start point. You always see the full route yourself, with the hidden parts marked.</span>
+        </span>
+      </label>
+
+      <div>
+        <%= f.label :privacy_zone_radius_meters, "How much to hide", class: "mb-1 block text-sm font-medium muted" %>
+        <%= f.select :privacy_zone_radius_meters,
+              [["500 m", 500], ["1 km", 1000], ["1.5 km", 1500], ["2 km", 2000]],
+              {}, class: field_classes %>
+        <p class="mt-1 text-xs faint">Distance from each end to hide. Applies only when hiding is on.</p>
+      </div>
+    </div>
+
+    <%= f.submit "Save settings", class: "btn btn-primary" %>
+  <% end %>
+
+  <div class="card card-pad">
+    <p class="text-sm font-semibold" style="color: var(--text)">Account</p>
+    <p class="mt-1 text-sm muted">Change your email address or password.</p>
+    <%= link_to "Manage account", edit_user_registration_path, class: "btn btn-ghost mt-3 text-sm" %>
+  </div>
+</div>

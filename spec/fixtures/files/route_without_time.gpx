@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="open-source-running-test"
+     xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>Planned Route</name>
+    <trkseg>
+      <trkpt lat="45.5200" lon="-122.6800"><ele>50.0</ele></trkpt>
+      <trkpt lat="45.5209" lon="-122.6800"><ele>52.0</ele></trkpt>
+      <trkpt lat="45.5218" lon="-122.6800"><ele>55.0</ele></trkpt>
+      <trkpt lat="45.5227" lon="-122.6800"><ele>60.0</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

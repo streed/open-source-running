@@ -1,0 +1,17 @@
+<%= link_to activity, class: "row-hover flex items-center justify-between gap-4 px-4 py-3.5 transition" do %>
+  <div class="min-w-0">
+    <div class="flex items-center gap-2">
+      <span class="chip"><%= ActivityType.for(activity.activity_type).label %></span>
+      <p class="truncate font-semibold" style="color: var(--text)"><%= activity.display_title %></p>
+    </div>
+    <p class="mt-1 text-xs faint"><%= activity.started_at ? l(activity.started_at.to_date) : "—" %></p>
+  </div>
+  <div class="tnum flex shrink-0 items-center gap-5 text-sm muted">
+    <span class="font-semibold" style="color: var(--text)"><%= format_distance(activity.distance_meters) %></span>
+    <span class="hidden sm:inline"><%= format_duration(activity.moving_time_seconds) %></span>
+    <span class="hidden md:inline"><%= primary_velocity(activity) %></span>
+    <% if activity.shade_ready? && activity.shade_analysis.shade_percent %>
+      <span class="hidden lg:inline font-medium" style="color: var(--brand-shade)"><%= activity.shade_analysis.shade_percent.round %>% shade</span>
+    <% end %>
+  </div>
+<% end %>

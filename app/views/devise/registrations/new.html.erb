@@ -1,0 +1,35 @@
+<% content_for :title, page_title("Sign up") %>
+<div class="mx-auto max-w-md py-8">
+  <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text)">Create your account</h1>
+  <p class="mt-1 text-sm muted">Start tracking your runs on <%= app_name %>.</p>
+
+  <div class="card card-pad mt-6">
+    <%= form_for(resource, as: resource_name, url: registration_path(resource_name), html: { class: "space-y-4" }) do |f| %>
+      <%= render "devise/shared/error_messages", resource: resource %>
+      <div>
+        <%= f.label :name, class: "mb-1 block text-sm font-medium muted" %>
+        <%= f.text_field :name, autofocus: true, class: field_classes %>
+      </div>
+      <div>
+        <%= f.label :email, class: "mb-1 block text-sm font-medium muted" %>
+        <%= f.email_field :email, autocomplete: "email", class: field_classes %>
+      </div>
+      <div>
+        <%= f.label :password, class: "mb-1 block text-sm font-medium muted" %>
+        <%= f.password_field :password, autocomplete: "new-password", class: field_classes %>
+        <% if @minimum_password_length %>
+          <p class="mt-1 text-xs faint"><%= @minimum_password_length %> characters minimum.</p>
+        <% end %>
+      </div>
+      <div>
+        <%= f.label :password_confirmation, "Confirm password", class: "mb-1 block text-sm font-medium muted" %>
+        <%= f.password_field :password_confirmation, autocomplete: "new-password", class: field_classes %>
+      </div>
+      <%= f.submit "Create account", class: "btn btn-primary w-full" %>
+    <% end %>
+  </div>
+
+  <p class="mt-4 text-sm muted">
+    Already have an account? <%= link_to "Sign in", new_session_path(resource_name), class: "font-medium hover:opacity-80" %>
+  </p>
+</div>

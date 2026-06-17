@@ -1,1 +1,221 @@
 @import "tailwindcss";
+
+/* Class-based dark mode: toggled by adding `.dark` to <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ───────────────────────── Design tokens ─────────────────────────
+   Semantic colors resolve through CSS variables so light/dark is a single
+   flip. Brand = sun (amber) × shade (sky). Numbers use tabular figures. */
+:root {
+  --bg: #f6f7f9;
+  --bg-tint: transparent;
+  --surface: #ffffff;
+  --surface-2: #f1f3f6;
+  --surface-inset: #f6f7f9;
+  --border: #e7e9ee;
+  --border-strong: #d6dae1;
+  --text: #0e1729;
+  --text-muted: #56607a;
+  --text-faint: #8a93a6;
+  --brand-sun: #f59e0b;
+  --brand-sun-2: #fbbf24;
+  --brand-shade: #0ea5e9;
+  --accent: #e8730b;
+  --accent-hover: #cf6309;
+  --on-accent: #ffffff;
+  --ring: rgba(232, 115, 11, 0.30);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.12);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #080d18;
+  --bg-tint: radial-gradient(900px 480px at 78% -8%, rgba(245, 158, 11, 0.10), transparent 60%),
+             radial-gradient(820px 520px at 8% 4%, rgba(14, 165, 233, 0.10), transparent 55%);
+  --surface: #0f1726;
+  --surface-2: #15203360;
+  --surface-inset: #0b1220;
+  --border: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.26);
+  --text: #eef2f8;
+  --text-muted: #9aa6bd;
+  --text-faint: #66728c;
+  --brand-sun: #fbbf24;
+  --brand-shade: #38bdf8;
+  --accent: #f59e0b;
+  --accent-hover: #fbbf24;
+  --on-accent: #1a1206;
+  --ring: rgba(245, 158, 11, 0.40);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 40px -18px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-faint: var(--text-faint);
+  --color-sun: var(--brand-sun);
+  --color-shade: var(--brand-shade);
+  --color-accent: var(--accent);
+  --font-display: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+body {
+  background-color: var(--bg);
+  background-image: var(--bg-tint);
+  background-attachment: fixed;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Tabular figures everywhere numbers matter. */
+.tnum, .metric-value, table td, table th {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .surface {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+  }
+
+  .card {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .card-pad { @apply p-5; }
+
+  .hairline { border-color: var(--border); }
+
+  .section-title {
+    @apply text-xs font-semibold uppercase tracking-[0.12em];
+    color: var(--text-faint);
+  }
+
+  .metric-label {
+    @apply text-[0.7rem] font-medium uppercase tracking-[0.1em];
+    color: var(--text-faint);
+  }
+
+  .metric-value {
+    @apply text-2xl font-semibold leading-none;
+    letter-spacing: -0.015em;
+    color: var(--text);
+  }
+
+  .metric-value-lg {
+    @apply text-4xl font-bold leading-none tracking-tight;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+
+  .muted { color: var(--text-muted); }
+  .faint { color: var(--text-faint); }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium;
+    background-color: var(--surface-2);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+
+  .chip-accent {
+    background-color: color-mix(in oklab, var(--accent) 16%, transparent);
+    color: var(--accent);
+    border-color: color-mix(in oklab, var(--accent) 28%, transparent);
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition;
+    cursor: pointer;
+  }
+
+  .btn-primary {
+    background-color: var(--accent);
+    color: var(--on-accent);
+    box-shadow: var(--shadow-sm);
+  }
+  .btn-primary:hover { background-color: var(--accent-hover); }
+
+  .btn-ghost {
+    background-color: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover { border-color: var(--border-strong); }
+
+  .field {
+    @apply block w-full rounded-lg px-3 py-2 text-sm transition;
+    background-color: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--ring);
+  }
+
+  .nav-link {
+    @apply rounded-lg px-3 py-2 text-sm font-medium transition;
+    color: var(--text-muted);
+  }
+  .nav-link:hover { color: var(--text); background-color: var(--surface-2); }
+  .nav-link[aria-current] { color: var(--text); background-color: var(--surface-2); }
+}
+
+@layer components {
+  /* Hairline dividers between children, theme-aware. */
+  .list-divided > * + * { border-top: 1px solid var(--border); }
+
+  .row-hover:hover { background-color: var(--surface-2); }
+
+  .stat-tile {
+    @apply p-4;
+    background-color: var(--surface);
+  }
+
+  .data-table { @apply w-full text-sm; }
+  .data-table th {
+    @apply px-4 py-2 text-left text-[0.7rem] font-semibold uppercase tracking-[0.08em];
+    color: var(--text-faint);
+  }
+  .data-table td {
+    @apply px-4 py-2.5;
+    color: var(--text);
+  }
+  .data-table tbody tr + tr td { border-top: 1px solid var(--border); }
+
+  /* Inline relative-pace bar inside the splits table. */
+  .pace-bar {
+    background-color: color-mix(in oklab, var(--accent) 22%, transparent);
+    border-radius: 9999px;
+  }
+  .pace-bar-fast { background-color: color-mix(in oklab, var(--accent) 55%, transparent); }
+
+  .chip-danger {
+    background-color: color-mix(in oklab, #ef4444 16%, transparent);
+    color: #fca5a5;
+    border-color: color-mix(in oklab, #ef4444 30%, transparent);
+  }
+  .chip-warn {
+    background-color: color-mix(in oklab, var(--brand-sun) 16%, transparent);
+    color: var(--brand-sun);
+    border-color: color-mix(in oklab, var(--brand-sun) 30%, transparent);
+  }
+}

@@ -1,6 +1,7 @@
 Rails.application.config.middleware.insert_before 0, Rack::Cors do
   allow do
-    origins ENV.fetch("CORS_ORIGINS", "*").split(",").map(&:strip)
+    # Fail closed: with CORS_ORIGINS unset, no cross-origin access is permitted.
+    origins(*ENV.fetch("CORS_ORIGINS", "").split(",").map(&:strip).reject(&:empty?))
 
     resource "/api/*",
       headers: :any,

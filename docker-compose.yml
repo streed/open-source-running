@@ -1,0 +1,146 @@
+name: open-source-running
+
+# One-command self-hosting:
+#   1. cp .env.example .env
+#   2. Generate a secret and set it in .env as SECRET_KEY_BASE:
+#        openssl rand -hex 64
+#   3. docker compose up --build
+#   4. open http://localhost:3000
+#
+# The one-shot `migrate` service prepares the database before web/worker start.
+
+x-app: &app
+  build: .
+  image: open-source-running:latest
+  restart: unless-stopped
+  environment:
+    RAILS_ENV: production
+    DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/open_source_running_production
+    REDIS_URL: redis://redis:6379/0
+    SECRET_KEY_BASE: "${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env - generate one with: openssl rand -hex 64}"
+    # Object storage — the bundled MinIO. Uploads must live in shared object
+    # storage so the web and worker containers can both reach them.
+    STORAGE_SERVICE: s3
+    S3_ENDPOINT: http://minio:9000
+    S3_BUCKET: ${S3_BUCKET:-open-source-running}
+    S3_REGION: ${S3_REGION:-us-east-1}
+    S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-minioadmin}
+    S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+    S3_FORCE_PATH_STYLE: "true"
+    APP_NAME: ${APP_NAME:-Open Source Running}
+    APP_TAGLINE: ${APP_TAGLINE:-Open-source running stats with shade analysis}
+    APP_HOST: ${APP_HOST:-localhost:3000}
+    MULTI_USER_MODE: ${MULTI_USER_MODE:-true}
+    REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
+    REQUIRE_EMAIL_CONFIRMATION: ${REQUIRE_EMAIL_CONFIRMATION:-false}
+    SHADE_ENABLED: ${SHADE_ENABLED:-false}
+    SHADE_API_KEY: ${SHADE_API_KEY:-}
+    SHADE_API_URL: ${SHADE_API_URL:-https://shady.run}
+    MAP_TILE_URL: ${MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
+    MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-© OpenStreetMap contributors}
+    FORCE_SSL: ${FORCE_SSL:-false}
+    SMTP_ADDRESS: ${SMTP_ADDRESS:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USERNAME: ${SMTP_USERNAME:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    SMTP_DOMAIN: ${SMTP_DOMAIN:-}
+    RESEND_API_KEY: ${RESEND_API_KEY:-}
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: open_source_running_production
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # S3-compatible object storage for uploaded GPX files & photos, shared by the
+  # web and worker containers. Console is on http://localhost:9001 (login with
+  # S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY, default minioadmin / minioadmin).
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+    ports:
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio:/data
+
+  # One-shot: wait for MinIO to come up, create the bucket, then exit. Completing
+  # successfully is what web & worker wait on, so no MinIO healthcheck is needed.
+  createbuckets:
+    image: minio/mc:latest
+    restart: "no"
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 ${S3_ACCESS_KEY_ID:-minioadmin} ${S3_SECRET_ACCESS_KEY:-minioadmin}; do
+        echo 'waiting for minio...'; sleep 2;
+      done;
+      mc mb --ignore-existing local/${S3_BUCKET:-open-source-running};
+      "
+
+  # One-shot: create/migrate the database, then exit. web & worker wait for it.
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["./bin/rails", "db:prepare"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    command: ["./bin/thrust", "./bin/rails", "server"]
+    ports:
+      - "${PORT:-3000}:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      createbuckets:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *app
+    command: ["bundle", "exec", "sidekiq"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      createbuckets:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres:
+  redis:
+  minio:

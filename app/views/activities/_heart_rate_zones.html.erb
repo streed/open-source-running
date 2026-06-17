@@ -1,0 +1,34 @@
+<% rows = hr_zone_rows(@activity) %>
+<% if rows.any? && rows.sum { |r| r[:seconds] }.positive? %>
+  <div class="card card-pad">
+    <div class="mb-4 flex items-center justify-between">
+      <p class="section-title">Heart-rate zones</p>
+      <% if @activity.relative_effort %>
+        <div class="text-right leading-none">
+          <span class="metric-value" style="color: var(--accent)"><%= @activity.relative_effort %></span>
+          <span class="text-xs faint"> effort</span>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="flex h-3 w-full overflow-hidden rounded-full" style="background: var(--surface-2)">
+      <% rows.each do |r| %>
+        <% if r[:percent].positive? %>
+          <div style="width: <%= r[:percent] %>%; background: <%= r[:color] %>" title="Z<%= r[:index] %> <%= r[:label] %> · <%= r[:percent] %>%"></div>
+        <% end %>
+      <% end %>
+    </div>
+
+    <div class="mt-4 space-y-2">
+      <% rows.each do |r| %>
+        <div class="flex items-center gap-3 text-sm">
+          <span class="h-2.5 w-2.5 shrink-0 rounded-sm" style="background: <%= r[:color] %>"></span>
+          <span class="w-6 tnum faint">Z<%= r[:index] %></span>
+          <span class="muted"><%= r[:label] %></span>
+          <span class="ml-auto tnum" style="color: var(--text)"><%= format_duration(r[:seconds]) %></span>
+          <span class="w-10 text-right tnum faint"><%= r[:percent] %>%</span>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>

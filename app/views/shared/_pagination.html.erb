@@ -1,0 +1,13 @@
+<% if @total_pages && @total_pages > 1 %>
+  <div class="flex items-center justify-between text-sm">
+    <span class="faint">Page <%= @page %> of <%= @total_pages %></span>
+    <div class="flex gap-2">
+      <% if @page > 1 %>
+        <%= link_to "← Prev", url_for(page: @page - 1), class: "btn btn-ghost px-3 py-1.5 text-sm" %>
+      <% end %>
+      <% if @page < @total_pages %>
+        <%= link_to "Next →", url_for(page: @page + 1), class: "btn btn-ghost px-3 py-1.5 text-sm" %>
+      <% end %>
+    </div>
+  </div>
+<% end %>

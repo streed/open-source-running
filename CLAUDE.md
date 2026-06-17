@@ -1,180 +1,109 @@
 # CLAUDE.md
 
-Guidance for Claude / AI agents working in this Rails codebase. Read this
-before writing code.
+Guidance for Claude / AI agents working in this codebase. Read before writing code.
+
+This is **open-source-running** (displayed as "Open Source Running") — a self-hostable, open-source
+Strava-style tracker. Upload a GPX, get activity-type-aware metrics and shade
+analysis. There are **no payments** — this is a free project.
 
 ## Stack
 
-- Ruby on Rails 8+, PostgreSQL, Redis
-- **Sidekiq** for background jobs (NOT Solid Queue — it has been removed)
-- **Devise** for authentication (confirmable, lockable, trackable enabled)
-- **Pundit** for authorization
-- **Stripe** for payments
-- **dry-rb** (dry-monads, dry-validation, dry-struct, dry-types) for service
-  objects, contracts, and value objects
-- **RSpec** + FactoryBot + Faker for tests
-- **Lograge** + **Sentry** for observability
-- **Rack::Attack** + **Rack::Cors** for API hardening
-- **Email**: Resend in production, letter_opener in development, `:test` in test
-  - Default `from:` set in `ApplicationMailer` via `MAIL_FROM` env var
-  - Mailers extend `ApplicationMailer` and use Rails' standard ActionMailer API.
-    Do not call `Resend.send_email` directly — go through ActionMailer so
-    previews, tests, and the `:test` delivery method work uniformly.
+- Ruby on Rails 8, PostgreSQL, Redis
+- **Sidekiq** + sidekiq-cron for background jobs (NOT Solid Queue)
+- **Devise** for auth (single-user / multi-user via env), **Pundit** for authz
+- **dry-monads** for service results; **value objects use `Data.define`** (fast,
+  immutable, no coercion surprises) — NOT dry-struct, NOT OpenStruct
+- **RSpec** + FactoryBot + WebMock + SimpleCov
+- **Leaflet** (vendored, self-hosted) + OpenStreetMap tiles for maps; charts are
+  dependency-free server-rendered **inline SVG** (`ChartsHelper`)
+- Tailwind CSS v4 (`bin/rails tailwindcss:build`), importmap for JS
+- Rack::Attack, Lograge, optional Sentry
 
-## Architectural rules
+There is **no Stripe / billing** anywhere — do not add it.
 
-### 1. Service objects, not fat models or fat controllers
+## Domain model
 
-Any non-trivial business operation lives in `app/services/` as a subclass of
-`ApplicationService`. A service:
+- `Activity` — belongs_to user; `has_one_attached :gpx_file`,
+  `has_many_attached :photos`; summary columns; `status` enum
+  (pending/processing/processed/failed); `has_one :activity_stream`,
+  `has_one :shade_analysis`.
+- `ActivityStream` — downsampled per-point series (jsonb parallel arrays) for
+  charts/map.
+- `ShadeAnalysis` — per-class shade counts + route GeoJSON from shady.run.
+- `User` — Devise + profile (units, weight, HR, time zone); `admin` boolean.
+- `Setting` — single-row store for branding + access policy set by the first-run
+  setup wizard. Only values an operator might tweak from the UI live here;
+  secrets/infra stay in ENV. Read through `AppConfig`, never directly.
 
-- Has a single public entrypoint: `call` (invoke via `MyService.call(...)`)
-- Returns a `Dry::Monads::Result` — `Success(value)` or `Failure(reason)`
-- Never raises for expected failure modes; reserve exceptions for bugs
-- Is named for what it does: `CreateSubscription`, `ImportCsv`, `ChargeCustomer`
+## Architecture rules
 
-```ruby
-class ChargeCustomer < ApplicationService
-  def initialize(user:, amount_cents:)
-    @user = user
-    @amount_cents = amount_cents
-  end
-
-  def call
-    return Failure(:no_payment_method) unless @user.stripe_customer_id
-
-    charge = Stripe::Charge.create(
-      customer: @user.stripe_customer_id,
-      amount:   @amount_cents,
-      currency: "usd"
-    )
-    Success(charge)
-  rescue Stripe::StripeError => e
-    Failure(stripe_error: e.message)
-  end
-end
-```
-
-Callers pattern-match the result:
-
-```ruby
-case ChargeCustomer.call(user:, amount_cents: 1500)
-in Success(charge) then redirect_to charge_path(charge.id)
-in Failure(:no_payment_method) then redirect_to billing_path
-in Failure(stripe_error:) then flash[:error] = stripe_error
-end
-```
-
-### 2. Validate input at the boundary with dry-validation
-
-Controller params and external payloads (Stripe webhooks, API requests) get
-validated by a `Dry::Validation::Contract` BEFORE they reach a service. Do not
-rely on Rails strong params alone for non-trivial shapes.
-
-```ruby
-class CreateOrderContract < Dry::Validation::Contract
-  params do
-    required(:user_id).filled(:integer)
-    required(:items).array(:hash) do
-      required(:sku).filled(:string)
-      required(:qty).filled(:integer, gt?: 0)
-    end
-  end
-end
-```
-
-### 3. Value objects are dry-struct, not Hash or OpenStruct
-
-Anything passed between layers (parser results, API responses, computed
-summaries) is a `Dry::Struct` with explicit, typed attributes. No untyped
-hashes flowing through service boundaries.
-
-### 4. Models stay thin
-
-Models hold associations, scopes, validations, and trivial query helpers.
-They DO NOT hold multi-step business logic, third-party API calls, or
-side-effecting orchestration. Push that into a service.
-
-### 5. Background jobs are thin wrappers
-
-A Sidekiq job's only responsibility is to deserialize arguments and call a
-service. Business logic belongs in the service so it stays testable
-synchronously.
-
-```ruby
-class ImportCsvJob < ApplicationJob
-  queue_as :default
-
-  def perform(import_id)
-    ImportCsv.call(import_id: import_id)
-  end
-end
-```
-
-### 6. Authorization is Pundit, always
-
-Every controller action that touches a record runs through `authorize` or
-`policy_scope`. No ad-hoc `if current_user.admin?` checks scattered in
-controllers.
-
-### 7. Idempotency for webhooks and external side-effects
-
-Stripe webhooks and other external callbacks must be idempotent. Track
-processed event IDs (e.g. a `processed_webhook_events` table) and short-circuit
-duplicates.
+1. **Service objects** in `app/services/` subclass `ApplicationService`, expose
+   one `call`, and return `Dry::Monads` `Success(value)` / `Failure(reason)`.
+   Never raise for expected failures. Pattern-match results in callers.
+2. **`Metrics::Formulas`** is the single documented home for all math (haversine,
+   elevation smoothing, Minetti run/walk energy cost, GAP, cycling power,
+   calories). Changing how a number is computed happens here, with a spec.
+3. **`ActivityType`** (`app/services/activity_type.rb`) is the per-type config
+   registry: family (foot/wheel), pace-vs-speed, moving threshold, GPS speed cap,
+   GAP applicability, cadence convention (steps doubled vs RPM), calorie model.
+   Drive behaviour off this — don't hardcode `"run"`.
+4. **Value objects use `Data.define`** (e.g. `Gpx::Point`, `Gpx::ParsedTrack`,
+   `Metrics::Result`). No raw hashes across service boundaries; no OpenStruct.
+5. **Models stay thin** — associations, scopes, validations, small display
+   helpers. No third-party calls or multi-step orchestration in models.
+6. **Jobs are thin wrappers** that find a record and call a service
+   (`ParseActivityJob`, `ShadeAnalysisJob`).
+7. **Authorization is Pundit** — controllers `authorize` records and
+   `policy_scope` collections. Users only ever see their own activities.
+8. **The shade integration is optional** — gated by `Shade.enabled?`
+   (`SHADE_ENABLED` + `SHADE_API_KEY`). It must degrade gracefully (analyses are
+   "skipped"), and the API key is server-side only.
+9. **Activity imports normalize to GPX.** Garmin/Suunto (OAuth + webhooks) and
+   the Strava bulk-export importer all funnel through
+   `Activities::CreateFromImport`, which parses any supported format
+   (`Gpx`/`Tcx`/`Fit::Parser`), writes a canonical GPX (`Gpx::Writer`), and
+   enqueues the normal `ParseActivityJob` pipeline. Imports are tagged with
+   `provider` + `external_id` and deduped by a partial unique index. Provider
+   integrations live in `app/services/integrations/` (a `Provider` registry +
+   per-provider `Adapter`), are gated by `Integrations.enabled?(:garmin/:suunto)`
+   like Shade, and store OAuth tokens via ActiveRecord encryption. OmniAuth is
+   account-LINKING only — it never replaces Devise login.
 
 ## Testing rules
 
-- RSpec, not Minitest
-- One spec file per service; cover Success and Failure branches explicitly
-- Use FactoryBot factories, not fixtures
-- Stub external HTTP (Stripe, etc.) — never hit the network in tests
-- Integration specs go in `spec/requests/`, not `spec/features/`
+- RSpec, not Minitest. Cover Success and Failure branches.
+- FactoryBot factories, not fixtures (GPX fixtures live in `spec/fixtures/files`).
+- **Stub all external HTTP with WebMock — never hit the network.** The shade
+  client is injected into `Shade::Analyze` as a double in specs.
+- Jobs run on the `:test` ActiveJob adapter (no Redis needed in the suite).
+- Run: `bundle exec rspec`, `bin/rubocop`, `bin/brakeman`.
 
-## Things NOT to do
+## Configuration
 
-- Do not reintroduce Solid Queue / Solid Cache / Solid Cable — Sidekiq + Redis
-  is the chosen stack
-- Do not add `rescue => e` blocks that swallow errors. If you can't handle it,
-  let it raise to Sentry
-- Do not put business logic in controllers, models, or jobs
-- Do not return raw hashes from services — return monadic Results wrapping
-  typed values
-- Do not use `OpenStruct` — use `Dry::Struct`
-- Do not skip validation contracts for "simple" endpoints; they grow
-- Do not bypass Pundit authorization with `skip_authorization` unless the
-  action is genuinely public, and document why
+All instance config is environment-driven (see `.env.example` and
+`config/initializers/{app_config,shade,map}.rb`), surfaced through `AppConfig`
+and `Rails.application.config.x`. The same codebase serves the hosted instance
+and self-hosters; never branch on a hosted-vs-self-hosted flag — branch on the
+specific capability (multi-user, registration, shade enabled, email enabled).
 
-## Conventions
-
-- Service files: `app/services/<verb>_<noun>.rb` defining `class VerbNoun`
-- Contract files: `app/contracts/<name>_contract.rb`
-- Value objects: `app/values/<name>.rb` (or colocated next to their service)
-- Job files: `app/jobs/<name>_job.rb`, one job per file, thin wrapper only
+- **Branding + access policy** (name, tagline, multi-user, registration, email
+  confirmation) resolve through `AppConfig` with precedence **explicit ENV → DB
+  `Setting` (set in the first-run wizard) → hardcoded default**. Env-pinned values
+  are `env_locked?` and shown read-only in the wizard.
+- **Email** is gated by `AppConfig.email_enabled?` (SMTP or Resend configured, or
+  `EMAIL_ENABLED`). When off, accounts auto-confirm and no mail is sent.
+- **Storage** is env-driven (`STORAGE_SERVICE`): `local` disk for single-node, or
+  `s3` (MinIO/R2/S3, fully env-configured in `config/storage.yml`) for any
+  multi-process deploy so web + worker share uploads. `aws-sdk-s3` is `require:
+  false` — loaded only when `s3` is selected.
+- **First run** is gated by `AppConfig.setup_completed?`; `ApplicationController`'s
+  `require_setup` forces the `SetupController` wizard until the first admin exists.
 
 ## Running things
 
 ```bash
-bin/dev-setup        # one-shot: bundle, db:prepare, db:seed
-bin/dev              # web + css + worker (Procfile.dev)
-bundle exec sidekiq  # background worker (standalone)
-bin/rails db:migrate
-bin/rails db:seed    # idempotent
+bin/setup            # gems + db:prepare
+bin/dev              # web + Tailwind watch + Sidekiq (Procfile.dev)
 bundle exec rspec
+docker compose up --build   # self-host (see README)
 ```
-
-## Seeded users (development)
-
-- `admin@example.com` / `password` — admin (can access `/sidekiq`)
-- `user@example.com`  / `password` — regular user
-- Plus 5 random Faker users in development
-
-Seeds are idempotent — re-running `db:seed` is safe.
-
-## Routes provided out of the box
-
-- `/`            — public home page
-- `/dashboard`   — authenticated landing page
-- `/up`          — health check (DB + Redis ping), returns JSON
-- `/sidekiq`     — Sidekiq web UI, gated on `current_user.admin?`
-- Devise routes (`/users/sign_in`, `/users/sign_up`, etc.)

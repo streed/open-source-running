@@ -1,0 +1,35 @@
+<% content_for :title, page_title("Sign in") %>
+<div class="mx-auto max-w-md py-8">
+  <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text)">Sign in</h1>
+  <p class="mt-1 text-sm muted">Welcome back to <%= app_name %>.</p>
+
+  <div class="card card-pad mt-6">
+    <%= form_for(resource, as: resource_name, url: session_path(resource_name), html: { class: "space-y-4" }) do |f| %>
+      <div>
+        <%= f.label :email, class: "mb-1 block text-sm font-medium muted" %>
+        <%= f.email_field :email, autofocus: true, autocomplete: "email", class: field_classes %>
+      </div>
+      <div>
+        <%= f.label :password, class: "mb-1 block text-sm font-medium muted" %>
+        <%= f.password_field :password, autocomplete: "current-password", class: field_classes %>
+      </div>
+      <% if devise_mapping.rememberable? %>
+        <label class="flex items-center gap-2 text-sm muted">
+          <%= f.check_box :remember_me %> Remember me
+        </label>
+      <% end %>
+      <%= f.submit "Sign in", class: "btn btn-primary w-full" %>
+    <% end %>
+  </div>
+
+  <div class="mt-4 flex justify-between text-sm muted">
+    <% if AppConfig.registration_enabled? %>
+      <%= link_to "Create an account", new_registration_path(resource_name), class: "hover:opacity-80" %>
+    <% else %>
+      <span></span>
+    <% end %>
+    <% if devise_mapping.recoverable? %>
+      <%= link_to "Forgot password?", new_password_path(resource_name), class: "hover:opacity-80" %>
+    <% end %>
+  </div>
+</div>

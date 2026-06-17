@@ -1,0 +1,32 @@
+<% content_for :title, page_title(@activity.display_title) %>
+<% type = ActivityType.for(@activity.activity_type) %>
+<div class="space-y-6">
+  <div>
+    <div class="flex items-center gap-2">
+      <span class="chip"><%= type.label %></span>
+      <span class="text-xs faint">shared activity</span>
+    </div>
+    <h1 class="mt-2 text-2xl font-bold tracking-tight" style="color: var(--text)"><%= @activity.display_title %></h1>
+    <p class="mt-1 text-sm faint"><%= @activity.started_at ? l(@activity.started_at, format: :long) : "Date unknown" %></p>
+  </div>
+
+  <div class="card card-pad">
+    <div class="grid grid-cols-2 gap-6 sm:grid-cols-4">
+      <div><p class="metric-label">Distance</p><p class="metric-value-lg mt-2"><%= format_distance(@activity.distance_meters) %></p></div>
+      <div><p class="metric-label">Moving time</p><p class="metric-value-lg mt-2"><%= format_duration(@activity.moving_time_seconds) %></p></div>
+      <div><p class="metric-label"><%= primary_velocity_label(@activity) %></p><p class="metric-value-lg mt-2"><%= primary_velocity(@activity) %></p></div>
+      <div><p class="metric-label">Elevation</p><p class="metric-value-lg mt-2"><%= format_elevation(@activity.elevation_gain_meters) %></p></div>
+    </div>
+  </div>
+
+  <% if @geojson.present? %>
+    <div class="card overflow-hidden"><%= content_tag :div, "", class: "h-80 w-full", data: map_data_attributes(@geojson) %></div>
+    <% if @activity.user.mask_shared_routes? %>
+      <p class="text-xs faint">The start and end of this route are hidden for the owner's privacy.</p>
+    <% end %>
+  <% end %>
+
+  <%= render "activities/splits" %>
+
+  <p class="text-center text-xs faint">Shared from <%= link_to app_name, root_path, class: "underline" %></p>
+</div>

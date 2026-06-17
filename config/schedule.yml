@@ -1,5 +1,13 @@
-# sidekiq-cron schedule. Add jobs as:
-# my_job:
-#   cron: "*/5 * * * *"
-#   class: "MyJob"
-#   description: "What it does"
+# sidekiq-cron schedule — auto-loaded by the worker on startup.
+# This MUST be a YAML mapping (not nil), so it defaults to an empty hash.
+# Add recurring jobs like:
+#
+#   my_job:
+#     cron: "*/5 * * * *"
+#     class: "MyJob"
+#     description: "What it does"
+
+refresh_integration_tokens:
+  cron: "*/30 * * * *"
+  class: "Integrations::RefreshTokensJob"
+  description: "Refresh OAuth tokens for connected providers before they expire"

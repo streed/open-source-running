@@ -1,0 +1,119 @@
+<% content_for :title, page_title("Set up your instance") %>
+<div class="mx-auto max-w-lg py-8">
+  <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text)">Welcome — let's set up <%= app_name %></h1>
+  <p class="mt-1 text-sm muted">
+    Configure this instance and create your admin account. You can change these later.
+  </p>
+
+  <% if @user.errors.any? %>
+    <div class="mt-6 rounded-xl border px-4 py-3 text-sm <%= flash_classes('alert') %>">
+      <ul class="list-disc space-y-1 pl-4">
+        <% @user.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <%= form_with url: setup_path, method: :post, class: "mt-6 space-y-6" do %>
+    <section class="card card-pad space-y-4">
+      <p class="section-title">Instance</p>
+
+      <%= fields :setting, model: @setting do |s| %>
+        <div>
+          <%= s.label :app_name, "Name", class: "mb-1 block text-sm font-medium muted" %>
+          <% if AppConfig.env_locked?(:app_name) %>
+            <%= s.text_field :app_name, value: AppConfig.name, disabled: true, class: field_classes("opacity-60") %>
+            <p class="mt-1 text-xs faint">Set via the APP_NAME environment variable.</p>
+          <% else %>
+            <%= s.text_field :app_name, value: AppConfig.name, class: field_classes %>
+          <% end %>
+        </div>
+
+        <div>
+          <%= s.label :app_tagline, "Tagline", class: "mb-1 block text-sm font-medium muted" %>
+          <% if AppConfig.env_locked?(:app_tagline) %>
+            <%= s.text_field :app_tagline, value: AppConfig.tagline, disabled: true, class: field_classes("opacity-60") %>
+            <p class="mt-1 text-xs faint">Set via the APP_TAGLINE environment variable.</p>
+          <% else %>
+            <%= s.text_field :app_tagline, value: AppConfig.tagline, class: field_classes %>
+          <% end %>
+        </div>
+      <% end %>
+
+      <div>
+        <span class="mb-1 block text-sm font-medium muted">Who can use this instance?</span>
+        <% if AppConfig.env_locked?(:multi_user) || AppConfig.env_locked?(:registration_enabled) %>
+          <p class="rounded-lg px-3 py-2 text-sm muted" style="background: var(--surface-2)">
+            <%= AppConfig.multi_user? ? "Multiple users" : "Single user (signups lock after your account)" %>.
+            Set via environment variables.
+          </p>
+        <% else %>
+          <div class="space-y-2">
+            <label class="flex items-start gap-2 text-sm muted">
+              <%= radio_button_tag :access_mode, "solo", !AppConfig.multi_user?, class: "mt-1" %>
+              <span><strong style="color: var(--text)">Just me.</strong> Single-user — signups are locked after your account is created.</span>
+            </label>
+            <label class="flex items-start gap-2 text-sm muted">
+              <%= radio_button_tag :access_mode, "open", AppConfig.multi_user? && AppConfig.registration_enabled?, class: "mt-1" %>
+              <span><strong style="color: var(--text)">Anyone can register.</strong> Multi-user with open sign-ups.</span>
+            </label>
+            <label class="flex items-start gap-2 text-sm muted">
+              <%= radio_button_tag :access_mode, "closed", AppConfig.multi_user? && !AppConfig.registration_enabled?, class: "mt-1" %>
+              <span><strong style="color: var(--text)">Invite only.</strong> Multi-user, but public sign-ups are disabled.</span>
+            </label>
+          </div>
+        <% end %>
+      </div>
+
+      <div>
+        <span class="mb-1 block text-sm font-medium muted">Email confirmation</span>
+        <% if !AppConfig.email_enabled? %>
+          <p class="rounded-lg px-3 py-2 text-sm muted" style="background: var(--surface-2)">
+            Email is off (no SMTP or Resend configured), so accounts are usable immediately and no
+            notifications are sent. Configure email to require confirmation.
+          </p>
+        <% elsif AppConfig.env_locked?(:require_email_confirmation) %>
+          <p class="rounded-lg px-3 py-2 text-sm muted" style="background: var(--surface-2)">
+            <%= AppConfig.require_email_confirmation? ? "Required" : "Not required" %>.
+            Set via the REQUIRE_EMAIL_CONFIRMATION environment variable.
+          </p>
+        <% else %>
+          <label class="flex items-center gap-2 text-sm muted">
+            <%= check_box_tag "setting[require_email_confirmation]", "1", AppConfig.require_email_confirmation? %>
+            Require new users to confirm their email address.
+          </label>
+        <% end %>
+      </div>
+    </section>
+
+    <section class="card card-pad space-y-4">
+      <p class="section-title">Admin account</p>
+
+      <%= fields :user, model: @user do |u| %>
+        <div>
+          <%= u.label :name, class: "mb-1 block text-sm font-medium muted" %>
+          <%= u.text_field :name, autofocus: true, class: field_classes %>
+        </div>
+        <div>
+          <%= u.label :email, class: "mb-1 block text-sm font-medium muted" %>
+          <%= u.email_field :email, autocomplete: "email", class: field_classes %>
+        </div>
+        <div>
+          <%= u.label :password, class: "mb-1 block text-sm font-medium muted" %>
+          <%= u.password_field :password, autocomplete: "new-password", class: field_classes %>
+        </div>
+        <div>
+          <%= u.label :password_confirmation, "Confirm password", class: "mb-1 block text-sm font-medium muted" %>
+          <%= u.password_field :password_confirmation, autocomplete: "new-password", class: field_classes %>
+        </div>
+        <div>
+          <%= u.label :time_zone, "Time zone", class: "mb-1 block text-sm font-medium muted" %>
+          <%= u.time_zone_select :time_zone, nil, { default: "UTC" }, class: field_classes %>
+        </div>
+      <% end %>
+    </section>
+
+    <%= submit_tag "Finish setup", class: "btn btn-primary w-full" %>
+  <% end %>
+</div>

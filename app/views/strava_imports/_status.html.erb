@@ -1,0 +1,55 @@
+<%# The dynamic region of the import page. The show view wraps this in a
+    turbo-frame; while the import is running the import-progress controller
+    reloads that frame in place. Takes an `import` local so it renders the same
+    inline and on each frame reload. %>
+<div class="space-y-6">
+  <% if import.running? %>
+    <div class="hidden"
+         data-controller="import-progress"
+         data-import-progress-url-value="<%= strava_import_path(import) %>"></div>
+  <% end %>
+
+  <div class="card card-pad">
+    <% case import.status.to_sym %>
+    <% when :pending, :processing %>
+      <p class="text-sm muted">
+        <span class="font-medium" style="color: var(--accent)">Working…</span>
+        Unzipping and importing your activities. This updates automatically.
+      </p>
+
+      <div class="mt-3">
+        <div class="mb-1 flex justify-between text-xs muted">
+          <span><%= import.total_handled %> of <%= import.files_total.positive? ? import.files_total : "…" %> files</span>
+          <span><%= import.progress_percent %>%</span>
+        </div>
+        <div class="h-2 w-full overflow-hidden rounded-full" style="background: var(--surface-2)">
+          <div class="h-full rounded-full transition-all duration-500" style="width: <%= import.progress_percent %>%; background: var(--accent)"></div>
+        </div>
+      </div>
+    <% when :processed %>
+      <p class="text-sm font-medium text-emerald-600 dark:text-emerald-400">Import complete.</p>
+    <% when :failed %>
+      <p class="text-sm font-medium text-rose-600 dark:text-rose-400"><%= import.error_message.presence || "Import failed." %></p>
+    <% end %>
+
+    <dl class="mt-4 grid grid-cols-3 gap-3 text-center">
+      <% [["Imported", import.activities_created], ["Skipped (dupes)", import.activities_skipped], ["Failed", import.files_failed]].each do |label, value| %>
+        <div class="rounded-lg p-3" style="background: var(--surface-2)">
+          <dt class="metric-label"><%= label %></dt>
+          <dd class="metric-value mt-1"><%= value %></dd>
+        </div>
+      <% end %>
+    </dl>
+  </div>
+
+  <% if import.failures.any? %>
+    <div class="card card-pad">
+      <p class="section-title">Files we couldn't import</p>
+      <ul class="mt-2 space-y-1 text-sm muted">
+        <% import.failures.first(25).each do |failure| %>
+          <li><span class="font-mono text-xs"><%= failure["file"] %></span> — <%= failure["error"] %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+</div>

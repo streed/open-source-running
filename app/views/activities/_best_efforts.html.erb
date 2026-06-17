@@ -1,0 +1,24 @@
+<% efforts = @activity.best_efforts.by_distance %>
+<% if efforts.any? %>
+  <div class="card overflow-hidden">
+    <div class="card-pad pb-3"><p class="section-title">Best efforts</p></div>
+    <table class="data-table">
+      <tbody>
+        <% efforts.each do |effort| %>
+          <tr>
+            <td class="font-medium" style="color: var(--text)"><%= effort.distance_name %></td>
+            <td class="tnum"><%= format_duration(effort.elapsed_time_seconds) %></td>
+            <td class="tnum muted"><%= format_pace(effort.pace_seconds_per_km) %></td>
+            <td class="text-right">
+              <% if effort.personal_record? %>
+                <span class="chip chip-accent">PR <%= medal_icon(:gold) %></span>
+              <% elsif (m = effort.medal) %>
+                <span title="<%= m.to_s.titleize %>"><%= medal_icon(m) %></span>
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>

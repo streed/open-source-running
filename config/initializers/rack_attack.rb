@@ -18,6 +18,13 @@ class Rack::Attack
   throttle("password_resets/ip", limit: 5, period: 1.hour) do |req|
     req.ip if req.path == "/users/password" && req.post?
   end
+
+  # Provider webhooks are server-to-server and can legitimately burst when a user
+  # syncs many activities at once, so give them a higher ceiling than the global
+  # per-IP rule — but still bounded to blunt abuse of these public endpoints.
+  throttle("webhooks/ip", limit: 120, period: 1.minute) do |req|
+    req.ip if req.path.start_with?("/webhooks/") && req.post?
+  end
 end
 
 ActiveSupport::Notifications.subscribe("throttle.rack_attack") do |_, _, _, _, payload|

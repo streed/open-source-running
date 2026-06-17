@@ -1,0 +1,22 @@
+<% content_for :title, page_title("Activities") %>
+<div class="space-y-6">
+  <div class="flex items-center justify-between">
+    <div>
+      <p class="section-title">Your log</p>
+      <h1 class="mt-1 text-2xl font-bold tracking-tight" style="color: var(--text)">Activities</h1>
+    </div>
+    <%= link_to "Upload", new_activity_path, class: "btn btn-primary" %>
+  </div>
+
+  <% if @activities.any? %>
+    <div class="card list-divided overflow-hidden">
+      <%= render partial: "activities/activity_row", collection: @activities, as: :activity %>
+    </div>
+    <%= render "shared/pagination" %>
+  <% else %>
+    <div class="card card-pad py-14 text-center">
+      <p class="muted">No activities yet — upload a GPX file to get started.</p>
+      <%= link_to "Upload a GPX", new_activity_path, class: "btn btn-primary mt-4" %>
+    </div>
+  <% end %>
+</div>

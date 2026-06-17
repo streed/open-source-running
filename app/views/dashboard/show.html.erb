@@ -1,0 +1,65 @@
+<% content_for :title, page_title("Dashboard") %>
+<div class="space-y-8">
+  <div class="flex items-end justify-between gap-4">
+    <div>
+      <p class="section-title">Dashboard</p>
+      <h1 class="mt-1 text-2xl font-bold tracking-tight" style="color: var(--text)">Welcome back, <%= current_user.display_name %></h1>
+    </div>
+    <%= link_to "Upload activity", new_activity_path, class: "btn btn-primary hidden sm:inline-flex" %>
+  </div>
+
+  <% periods = { "This week" => @stats.this_week, "This month" => @stats.this_month, "This year" => @stats.this_year, "All time" => @stats.all_time } %>
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <% periods.each do |label, totals| %>
+      <div class="card card-pad">
+        <p class="metric-label"><%= label %></p>
+        <p class="metric-value-lg mt-2"><%= format_distance(totals.distance_meters) %></p>
+        <p class="mt-2 text-sm muted"><%= totals.count %> <%= "activity".pluralize(totals.count) %> · <%= format_duration(totals.moving_time_seconds) %></p>
+        <p class="text-sm faint"><%= format_elevation(totals.elevation_gain_meters) %> climbed</p>
+      </div>
+    <% end %>
+  </div>
+
+  <% weekly = @stats.weekly_distances %>
+  <% if weekly.any? { |w| w[:distance_meters] > 0 } %>
+    <div class="card card-pad">
+      <div class="mb-4 flex items-center justify-between">
+        <p class="section-title">Last 12 weeks</p>
+        <span class="text-xs faint"><%= split_unit_label %> / week</span>
+      </div>
+      <%= svg_bar_chart(weekly.map { |w| imperial? ? w[:distance_meters] / 1609.344 : w[:distance_meters] / 1000.0 }, color: "var(--accent)") %>
+    </div>
+  <% end %>
+
+  <div class="grid gap-6 lg:grid-cols-3">
+    <div class="space-y-3 lg:col-span-2">
+      <p class="section-title">Recent activities</p>
+      <% if @recent.any? %>
+        <div class="card list-divided overflow-hidden">
+          <%= render partial: "activities/activity_row", collection: @recent, as: :activity %>
+        </div>
+      <% else %>
+        <div class="card card-pad py-10 text-center">
+          <p class="muted">No activities yet.</p>
+          <%= link_to "Upload your first GPX", new_activity_path, class: "mt-2 inline-block font-semibold", style: "color: var(--accent)" %>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="space-y-3">
+      <p class="section-title">In progress</p>
+      <% if @processing.any? %>
+        <div class="space-y-2">
+          <% @processing.each do |activity| %>
+            <div class="card flex items-center justify-between gap-2 px-4 py-3 text-sm">
+              <%= link_to activity.display_title, activity, class: "truncate font-medium", style: "color: var(--text)" %>
+              <span class="chip <%= activity.failed? ? 'chip-danger' : 'chip-warn' %>"><%= activity.status %></span>
+            </div>
+          <% end %>
+        </div>
+      <% else %>
+        <p class="text-sm faint">Nothing in the queue.</p>
+      <% end %>
+    </div>
+  </div>
+</div>

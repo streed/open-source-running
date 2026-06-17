@@ -28,4 +28,11 @@
 #       enabled: "ON"
 
 en:
-  hello: "Hello world"
+  # Explicit so views' l(date)/l(time, format: :long) don't depend on the
+  # bundled ActiveSupport defaults (which could change or be overridden).
+  date:
+    formats:
+      default: "%b %-d, %Y"
+  time:
+    formats:
+      long: "%B %-d, %Y at %H:%M"
