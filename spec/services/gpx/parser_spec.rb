@@ -51,5 +51,12 @@ RSpec.describe Gpx::Parser do
       gpx = %(<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>x</name></trk></gpx>)
       expect(described_class.call(gpx).failure).to eq(:no_track_points)
     end
+
+    # audit MEDIUM-4: bound worst-case synchronous metric computation by rejecting
+    # pathologically point-dense files rather than parsing them all.
+    it "rejects a file with more track points than the cap" do
+      stub_const("#{described_class}::MAX_POINTS", 5)
+      expect(described_class.call(fixture("sample_run.gpx")).failure).to eq(:too_many_points)
+    end
   end
 end

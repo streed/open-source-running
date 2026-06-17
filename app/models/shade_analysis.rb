@@ -1,7 +1,19 @@
 class ShadeAnalysis < ApplicationRecord
   belongs_to :activity
 
+  # The terrain horizon grid from shady.run (`shadow_grid`: bounds/nx/ny/
+  # n_azimuths/horizons), stored gzipped because it can be ~1 MB and is only
+  # needed by the animated shadow overlay — never on a normal page load. Served
+  # to the browser via ActivitiesController#shadow_grid.
+  has_one_attached :shadow_grid
+
   enum :status, { pending: 0, processed: 1, failed: 2, skipped: 3 }, default: :pending
+
+  # The animated shadow overlay can render once we have a processed analysis AND
+  # its terrain grid (older analyses predate grid storage until reprocessed).
+  def shadow_overlay_ready?
+    processed? && shadow_grid.attached?
+  end
 
   # Classification labels returned by the shady.run API, in display order.
   CLASSIFICATIONS = %w[sun shaded tree night unknown].freeze

@@ -31,13 +31,18 @@ Rails.application.configure do
   # share uploaded GPX files and photos.
   config.active_storage.service = ENV.fetch("STORAGE_SERVICE", "local").to_sym
 
-  # SSL is opt-in via env so the app runs over plain HTTP for simple local
-  # self-hosting, and can be locked down behind a TLS-terminating proxy.
+  # Secure by default: enforce HTTPS in production so session, CSRF, and
+  # remember-me cookies are flagged Secure and HSTS is emitted (audit MEDIUM-6).
+  # force_ssl is what marks cookies Secure + sends HSTS — assume_ssl alone does
+  # not. Self-hosters intentionally serving plain HTTP set FORCE_SSL=false (and
+  # those behind a TLS-terminating proxy that doesn't forward X-Forwarded-Proto
+  # set ASSUME_SSL=true).
   config.assume_ssl = ActiveModel::Type::Boolean.new.cast(ENV.fetch("ASSUME_SSL", "false"))
-  config.force_ssl = ActiveModel::Type::Boolean.new.cast(ENV.fetch("FORCE_SSL", "false"))
+  config.force_ssl = ActiveModel::Type::Boolean.new.cast(ENV.fetch("FORCE_SSL", "true"))
 
-  # Skip http-to-https redirect for the default health check endpoint.
-  # config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
+  # Keep the health check reachable over plain HTTP (load balancers / uptime
+  # probes) without an HTTPS redirect, even when force_ssl is on.
+  config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
 
   # Log to STDOUT with the current request id as a default log tag.
   config.log_tags = [ :request_id ]
@@ -84,12 +89,12 @@ Rails.application.configure do
   # Only use :id for inspections in production.
   config.active_record.attributes_for_inspect = [ :id ]
 
-  # Enable DNS rebinding protection and other `Host` header attacks.
-  # config.hosts = [
-  #   "example.com",     # Allow requests from example.com
-  #   /.*\.example\.com/ # Allow requests from subdomains like `www.example.com`
-  # ]
-  #
-  # Skip DNS rebinding protection for the default health check endpoint.
-  # config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  # DNS-rebinding / Host-header protection: when APP_HOST is set, only accept
+  # requests for that host (and its subdomains). Left open when unset so a bare
+  # `docker run` without APP_HOST still works. The health check is exempt so
+  # load-balancer probes (which hit the pod IP) keep working (audit hardening).
+  if (app_host = ENV["APP_HOST"].presence)
+    config.hosts << app_host.split(":").first
+    config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  end
 end

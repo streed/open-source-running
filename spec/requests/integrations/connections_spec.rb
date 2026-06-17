@@ -14,6 +14,9 @@ RSpec.describe "Integrations::Connections", type: :request do
   end
 
   describe "GET /auth/:provider/callback" do
+    # The OmniAuth middleware now fronts the provider routes (credentials are
+    # resolved per-request), so the callback is driven through OmniAuth test mode
+    # rather than by injecting omniauth.auth directly.
     let(:auth) do
       OmniAuth::AuthHash.new(
         "uid" => "garmin-1",
@@ -21,9 +24,19 @@ RSpec.describe "Integrations::Connections", type: :request do
       )
     end
 
+    around do |example|
+      OmniAuth.config.test_mode = true
+      example.run
+    ensure
+      OmniAuth.config.test_mode = false
+      OmniAuth.config.mock_auth.clear
+    end
+
     it "stores the connection from the OmniAuth hash and backfills" do
+      OmniAuth.config.mock_auth[:garmin] = auth
+
       expect do
-        get integration_callback_path(provider: "garmin"), env: { "omniauth.auth" => auth }
+        get integration_callback_path(provider: "garmin")
       end.to change(user.provider_connections, :count).by(1)
         .and have_enqueued_job(Integrations::BackfillJob)
 
@@ -31,8 +44,8 @@ RSpec.describe "Integrations::Connections", type: :request do
       expect(user.provider_connections.find_by(provider: "garmin").external_user_id).to eq("garmin-1")
     end
 
-    it "redirects with an alert when the auth hash is missing" do
-      get integration_callback_path(provider: "garmin")
+    it "redirects with an alert when the OAuth handshake fails" do
+      get "/auth/failure", params: { message: "invalid_credentials", strategy: "garmin" }
       expect(response).to redirect_to(integrations_path)
       expect(flash[:alert]).to be_present
     end

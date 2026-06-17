@@ -27,6 +27,21 @@ RSpec.describe Gpx::Writer do
   end
 
   it "emits per-point <time> so shade analysis can run" do
-    expect(described_class.call(track)).to include("<time>2024-06-01T12:00:00Z</time>")
+    expect(described_class.call(track)).to include("<time>2024-06-01T12:00:00.000Z</time>")
+  end
+
+  it "preserves sub-second timestamp precision through normalization" do
+    sub = Gpx::ParsedTrack.new(
+      points: [
+        Gpx::Point.new(lat: 40.0, lng: -105.0, elevation: 1600.0, time: start + 0.25, heart_rate: nil, cadence: nil),
+        Gpx::Point.new(lat: 40.001, lng: -105.0, elevation: 1600.0, time: start + 0.75, heart_rate: nil, cadence: nil)
+      ],
+      name: nil, description: nil, activity_type: "run", started_at: start + 0.25
+    )
+    gpx = described_class.call(sub)
+    expect(gpx).to include("12:00:00.250Z").and include("12:00:00.750Z")
+
+    parsed = Gpx::Parser.call(gpx).value!
+    expect((parsed.points[1].time - parsed.points[0].time)).to be_within(0.001).of(0.5)
   end
 end

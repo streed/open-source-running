@@ -1,0 +1,111 @@
+<% content_for :title, page_title("Admin") %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text)">Admin</h1>
+      <p class="mt-1 text-sm muted">Manage <%= app_name %> — settings, users, and system status.</p>
+    </div>
+    <%= render "admin/nav" %>
+  </div>
+
+  <%# ── instance counts ──────────────────────────────────────── %>
+  <div class="card overflow-hidden">
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" style="gap: 1px; background: var(--border)">
+      <%= render "activities/stat", label: "Users", value: @snapshot.users_count %>
+      <%= render "activities/stat", label: "Admins", value: @snapshot.admins_count %>
+      <%= render "activities/stat", label: "Activities", value: @snapshot.activities_count %>
+      <%= render "activities/stat", label: "Processing", value: @snapshot.processing_count %>
+      <%= render "activities/stat", label: "Failed", value: @snapshot.failed_count %>
+      <%= render "activities/stat", label: "Storage", value: number_to_human_size(@snapshot.storage_bytes) %>
+    </div>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-2">
+    <%# ── capabilities ───────────────────────────────────────── %>
+    <section class="card card-pad">
+      <p class="section-title mb-4">Capabilities</p>
+      <ul class="space-y-3">
+        <% @snapshot.capabilities.each do |cap| %>
+          <li class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-sm font-medium" style="color: var(--text)"><%= cap.label %></p>
+              <p class="text-xs faint"><%= cap.detail %></p>
+            </div>
+            <%= status_chip cap.enabled, on: "Enabled", off: "Off" %>
+          </li>
+        <% end %>
+        <li class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-sm font-medium" style="color: var(--text)">Storage backend</p>
+            <p class="text-xs faint">Active Storage service in use</p>
+          </div>
+          <span class="chip"><%= @snapshot.storage_service %></span>
+        </li>
+      </ul>
+      <p class="mt-4 text-xs faint">
+        Capabilities are configured with environment variables. See the project README.
+      </p>
+    </section>
+
+    <%# ── background jobs ────────────────────────────────────── %>
+    <section class="card card-pad">
+      <div class="mb-4 flex items-center justify-between">
+        <p class="section-title">Background jobs</p>
+        <%= link_to "Open Sidekiq →", "/sidekiq", class: "text-xs faint underline hover:opacity-80" %>
+      </div>
+
+      <% if (jobs = @snapshot.jobs) %>
+        <div class="grid grid-cols-3 gap-3 text-center">
+          <% [ [ "Busy", jobs.busy ], [ "Enqueued", jobs.enqueued ], [ "Scheduled", jobs.scheduled ],
+               [ "Retries", jobs.retries ], [ "Dead", jobs.dead ], [ "Processes", jobs.processes ] ].each do |label, value| %>
+            <div class="rounded-lg px-2 py-3" style="background: var(--surface-2)">
+              <p class="tnum text-xl font-semibold" style="color: var(--text)"><%= value %></p>
+              <p class="metric-label mt-1"><%= label %></p>
+            </div>
+          <% end %>
+        </div>
+
+        <% if jobs.queues.any? %>
+          <p class="section-title mb-2 mt-5">Queues</p>
+          <ul class="space-y-1.5">
+            <% jobs.queues.each do |name, size| %>
+              <li class="flex items-center justify-between text-sm">
+                <span class="muted"><%= name %></span>
+                <span class="tnum" style="color: var(--text)"><%= size %></span>
+              </li>
+            <% end %>
+          </ul>
+        <% end %>
+
+        <% if jobs.cron.any? %>
+          <p class="section-title mb-2 mt-5">Scheduled (cron)</p>
+          <ul class="space-y-1.5">
+            <% jobs.cron.each do |job| %>
+              <li class="flex items-center justify-between gap-2 text-sm">
+                <span class="muted truncate"><%= job.name %></span>
+                <span class="tnum faint text-xs"><%= job.cron %></span>
+                <%= status_chip job.enabled, on: "on", off: "off" %>
+              </li>
+            <% end %>
+          </ul>
+        <% end %>
+
+        <p class="mt-4 tnum text-xs faint">
+          <%= number_with_delimiter jobs.processed %> processed · <%= number_with_delimiter jobs.failed %> failed all-time
+        </p>
+      <% else %>
+        <p class="rounded-lg px-3 py-2 text-sm muted" style="background: var(--surface-2)">
+          Sidekiq isn't reachable right now (no Redis connection). Job stats will appear once a worker is running.
+        </p>
+      <% end %>
+    </section>
+  </div>
+
+  <%# ── quick links ──────────────────────────────────────────── %>
+  <div class="flex flex-wrap gap-2">
+    <%= link_to "Edit settings", edit_admin_settings_path, class: "btn btn-ghost" %>
+    <%= link_to "Email", edit_admin_email_path, class: "btn btn-ghost" %>
+    <%= link_to "Integrations", edit_admin_integrations_path, class: "btn btn-ghost" %>
+    <%= link_to "Manage users", admin_users_path, class: "btn btn-ghost" %>
+  </div>
+</div>

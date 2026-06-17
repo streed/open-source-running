@@ -12,9 +12,32 @@ module Imports
   #
   #   Imports::StravaBulkExport.call(strava_import) #=> Success(import) | Failure(reason)
   class StravaBulkExport < ApplicationService
+    # A single archive entry that decompresses past our per-entry ceiling — a
+    # gzip/zip bomb. Raised mid-read so we abort BEFORE materializing the whole
+    # inflated string in the worker (audit HIGH-2). Caught per-entry and recorded
+    # as a failure, not an OOM.
+    class EntryTooLarge < StandardError; end
+    # The archive declares more activity files than we'll process — an
+    # entry-count bomb. A permanent failure (no retry), like a corrupt archive.
+    class TooManyEntries < StandardError; end
+
     PROVIDER = "strava".freeze
     ACTIVITY_ENTRY = %r{(?:\A|/)activities/[^/]+\z}
     EXT_FORMATS = { ".gpx" => :gpx, ".tcx" => :tcx, ".fit" => :fit }.freeze
+    # Decompress in bounded chunks and abort once a single entry exceeds this,
+    # so a tiny gzip-bomb can't inflate to gigabytes in the shared Sidekiq worker.
+    # Set just above the parsers' 25 MB cap so legitimate maximal files still flow
+    # through and the parser is the thing that rejects merely-oversized ones.
+    READ_CHUNK_BYTES = 256 * 1024
+    MAX_ENTRY_BYTES = 32 * 1024 * 1024
+    MAX_METADATA_BYTES = 32 * 1024 * 1024
+    # A real Strava export tops out in the low thousands of files; anything past
+    # this is an entry-count bomb, not a legitimate archive.
+    MAX_ENTRIES = 50_000
+    # Reasons that mean "nothing to import here" rather than "something broke" —
+    # an already-imported activity or a GPS-less file (indoor/treadmill, or an
+    # empty track). These are skipped, not counted as failures.
+    SKIPPABLE_REASONS = %i[duplicate no_track_points].freeze
     MAX_RECORDED_FAILURES = 100
     # Don't write a progress row for every single file (a big export is thousands
     # of files); persist at most this often so the polling page sees movement
@@ -37,8 +60,19 @@ module Imports
       finalize
       Success(@import)
     rescue Zip::Error => e
-      @import.update!(status: :failed, error_message: "Could not read the archive: #{e.message}")
+      # A corrupt/unreadable archive is permanent — record it and return a
+      # Failure (don't raise) so the job won't pointlessly retry a broken ZIP.
+      mark_failed!("Could not read the archive: #{e.message}")
       Failure([ :bad_archive, e.message ])
+    rescue TooManyEntries => e
+      # Permanent (entry-count bomb / not a real export) — don't retry.
+      mark_failed!("Archive has too many files: #{e.message}")
+      Failure([ :bad_archive, e.message ])
+    rescue StandardError => e
+      # Unexpected infrastructure error (storage download, DB, ...). Record it so
+      # the import never hangs in "processing", then re-raise so the job retries.
+      mark_failed!("Import failed: #{e.message}")
+      raise
     end
 
     private
@@ -48,6 +82,8 @@ module Imports
         Zip::File.open(file.path) do |zip|
           metadata = read_metadata(zip)
           entries = zip.select { |entry| !entry.directory? && entry.name.match?(ACTIVITY_ENTRY) }
+          raise TooManyEntries, "#{entries.size} activity files (max #{MAX_ENTRIES})" if entries.size > MAX_ENTRIES
+
           start_processing(entries.size)
 
           entries.each do |entry|
@@ -96,6 +132,19 @@ module Imports
       )
     end
 
+    # Mark the run failed, preserving whatever tally we managed before the error
+    # so a partially-completed import still shows its progress.
+    def mark_failed!(message)
+      @import.update!(
+        status: :failed,
+        error_message: message.to_s[0, 1000],
+        activities_created: @created,
+        activities_skipped: @skipped,
+        files_failed: @failed,
+        failures: @failures
+      )
+    end
+
     def monotonic_now
       Process.clock_gettime(Process::CLOCK_MONOTONIC)
     end
@@ -125,14 +174,51 @@ module Imports
     def tally(result, name)
       case result
       in Dry::Monads::Result::Success then @created += 1
-      in Dry::Monads::Result::Failure(:duplicate) then @skipped += 1
+      in Dry::Monads::Result::Failure(reason) if SKIPPABLE_REASONS.include?(Array(reason).first)
+        @skipped += 1
       in Dry::Monads::Result::Failure(reason) then record_failure(name, Array(reason).join(", "))
       end
     end
 
+    # Read one entry, bounded. .gz entries are inflated through a streaming reader
+    # that aborts past MAX_ENTRY_BYTES, so a gzip bomb can never fully materialize.
+    # The declared (uncompressed) entry size is a cheap early reject for the zip
+    # layer; the streaming caps are the real guard since that header can lie.
     def read_entry(entry)
-      raw = entry.get_input_stream.read
-      entry.name.match?(/\.gz\z/i) ? Zlib.gunzip(raw) : raw
+      raise EntryTooLarge, entry.name if entry.size.to_i > MAX_ENTRY_BYTES
+
+      if entry.name.match?(/\.gz\z/i)
+        compressed = read_capped(entry.get_input_stream, MAX_ENTRY_BYTES, entry.name)
+        gunzip_capped(compressed, MAX_ENTRY_BYTES, entry.name)
+      else
+        read_capped(entry.get_input_stream, MAX_ENTRY_BYTES, entry.name)
+      end
+    end
+
+    # Read an IO in chunks, aborting once the accumulated bytes exceed `limit`.
+    def read_capped(io, limit, name)
+      buffer = +"".b
+      while (chunk = io.read(READ_CHUNK_BYTES))
+        buffer << chunk
+        raise EntryTooLarge, name if buffer.bytesize > limit
+      end
+      buffer
+    ensure
+      io.close if io.respond_to?(:close)
+    end
+
+    # Gunzip in chunks so the inflated size is checked AS it grows, not after the
+    # whole thing is in memory (which is what Zlib.gunzip would do).
+    def gunzip_capped(data, limit, name)
+      out = +"".b
+      reader = Zlib::GzipReader.new(StringIO.new(data))
+      while (chunk = reader.read(READ_CHUNK_BYTES))
+        out << chunk
+        raise EntryTooLarge, name if out.bytesize > limit
+      end
+      out
+    ensure
+      reader&.close
     end
 
     # Build {csv_filename => {id:, type:, name:, description:}} from activities.csv
@@ -142,7 +228,8 @@ module Imports
       entry = zip.find { |e| !e.directory? && File.basename(e.name) == "activities.csv" }
       return {} unless entry
 
-      CSV.parse(entry.get_input_stream.read, headers: true).each_with_object({}) do |row, map|
+      raw = read_capped(entry.get_input_stream, MAX_METADATA_BYTES, entry.name)
+      CSV.parse(raw, headers: true).each_with_object({}) do |row, map|
         filename = row["Filename"].presence
         next unless filename
 
@@ -153,7 +240,9 @@ module Imports
           description: row["Activity Description"].presence
         }
       end
-    rescue CSV::MalformedCSVError
+    rescue CSV::MalformedCSVError, EntryTooLarge
+      # Metadata is best-effort; a malformed or oversized index just means the
+      # import falls back to each file's embedded type/name.
       {}
     end
 

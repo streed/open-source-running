@@ -45,7 +45,7 @@ class ActivityType
                                  moving_threshold_mps: 0.5, max_speed_mps: 30.0, applies_gap: false,
                                  cadence_kind: :rpm, calorie_model: :none),
     "workout" => Profile.new(key: "workout", label: "Workout", family: :other, primary_metric: :pace,
-                             moving_threshold_mps: 0.5, max_speed_mps: nil, applies_gap: false,
+                             moving_threshold_mps: 0.5, max_speed_mps: 50.0, applies_gap: false,
                              cadence_kind: :none, calorie_model: :none)
   }.freeze
 

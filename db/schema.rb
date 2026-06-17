@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_06_16_220000) do
+ActiveRecord::Schema[8.1].define(version: 2026_06_17_170056) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -67,7 +67,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_16_220000) do
     t.integer "moving_time_seconds"
     t.text "processing_error"
     t.string "provider"
+    t.uuid "public_id", null: false
     t.integer "relative_effort"
+    t.integer "share_mask_radius_meters"
     t.string "share_token"
     t.string "source_filename"
     t.jsonb "splits", default: [], null: false
@@ -79,6 +81,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_16_220000) do
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
     t.float "vam_meters_per_hour"
+    t.index ["public_id"], name: "index_activities_on_public_id", unique: true
     t.index ["share_token"], name: "index_activities_on_share_token", unique: true
     t.index ["status"], name: "index_activities_on_status"
     t.index ["user_id", "provider", "external_id"], name: "index_activities_on_user_provider_external_id", unique: true, where: "(provider IS NOT NULL)"
@@ -123,6 +126,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_16_220000) do
     t.datetime "token_expires_at"
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
+    t.index ["provider", "external_user_id"], name: "index_connections_unique_connected_external_account", unique: true, where: "(status = 0)"
     t.index ["provider", "external_user_id"], name: "index_provider_connections_on_provider_and_external_user_id"
     t.index ["user_id", "provider"], name: "index_provider_connections_on_user_id_and_provider", unique: true
     t.index ["user_id"], name: "index_provider_connections_on_user_id"
@@ -132,11 +136,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_16_220000) do
     t.string "app_name"
     t.string "app_tagline"
     t.datetime "created_at", null: false
+    t.string "email_backend"
+    t.string "garmin_client_id"
+    t.text "garmin_client_secret"
+    t.boolean "garmin_enabled"
+    t.text "garmin_webhook_token"
+    t.string "mail_from"
     t.boolean "multi_user"
     t.boolean "registration_enabled"
     t.boolean "require_email_confirmation"
+    t.text "resend_api_key"
     t.datetime "setup_completed_at"
+    t.text "shade_api_key"
+    t.boolean "shade_enabled"
     t.boolean "singleton_guard", default: true, null: false
+    t.string "smtp_address"
+    t.string "smtp_authentication"
+    t.string "smtp_domain"
+    t.boolean "smtp_enable_starttls"
+    t.text "smtp_password"
+    t.integer "smtp_port"
+    t.string "smtp_user_name"
+    t.string "suunto_client_id"
+    t.text "suunto_client_secret"
+    t.boolean "suunto_enabled"
+    t.text "suunto_subscription_key"
+    t.text "suunto_webhook_token"
     t.datetime "updated_at", null: false
     t.index ["singleton_guard"], name: "index_settings_on_singleton_guard", unique: true
   end
@@ -156,8 +181,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_16_220000) do
     t.jsonb "route_geojson"
     t.string "schema_version"
     t.float "shade_percent"
+    t.float "shade_seconds"
     t.integer "status", default: 0, null: false
     t.float "sun_percent"
+    t.float "sun_seconds"
     t.datetime "updated_at", null: false
     t.jsonb "warnings", default: [], null: false
     t.index ["activity_id"], name: "index_shade_analyses_on_activity_id", unique: true
@@ -196,6 +223,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_16_220000) do
     t.boolean "mask_shared_routes", default: true, null: false
     t.integer "max_heart_rate"
     t.string "name"
+    t.datetime "onboarded_at"
     t.integer "privacy_zone_radius_meters", default: 1000, null: false
     t.datetime "remember_created_at"
     t.datetime "reset_password_sent_at"

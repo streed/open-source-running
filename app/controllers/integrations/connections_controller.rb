@@ -9,10 +9,11 @@ module Integrations
 
     def index
       @providers = Integrations.enabled_providers
-      @connections = current_user.provider_connections.index_by(&:provider)
+      @connections = policy_scope(ProviderConnection).index_by(&:provider)
     end
 
     def callback
+      skip_authorization # links a provider to current_user; no foreign record to authorize (audit D-1)
       auth = request.env["omniauth.auth"]
       return redirect_to(integrations_path, alert: "Could not connect that account.") if auth.blank?
 
@@ -34,6 +35,7 @@ module Integrations
 
     # OmniAuth failure phase (bad state, user declined, provider error).
     def failure
+      skip_authorization # public failure landing; nothing to authorize (audit D-1)
       redirect_to integrations_path, alert: "Connection was cancelled or failed."
     end
   end

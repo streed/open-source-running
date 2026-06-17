@@ -13,12 +13,36 @@ RSpec.describe ParseActivityJob do
     expect(activity.activity_stream).to be_present
   end
 
-  it "enqueues shade analysis when the integration is enabled" do
+  it "enqueues shade analysis and stages a pending row when the integration is enabled" do
     allow(Shade).to receive(:enabled?).and_return(true)
     activity = create(:activity, :with_gpx, user: user)
 
     expect { described_class.perform_now(activity.id) }
       .to have_enqueued_job(ShadeAnalysisJob).with(activity.id)
+
+    # A pending row lets the activity page track the queued run.
+    expect(activity.shade_analysis).to be_present.and be_pending
+  end
+
+  it "resets an existing analysis to pending and re-runs shade on reprocess" do
+    allow(Shade).to receive(:enabled?).and_return(true)
+    activity = create(:activity, :processed, :with_gpx, user: user)
+    create(:shade_analysis, activity: activity, status: :processed, shade_percent: 99.9)
+
+    expect { described_class.perform_now(activity.id) }
+      .to have_enqueued_job(ShadeAnalysisJob).with(activity.id)
+
+    # The stale result is cleared to pending so the page polls for the fresh run
+    # instead of leaving the old shadows on screen as if they were current.
+    expect(activity.shade_analysis.reload).to be_pending
+  end
+
+  it "does not enqueue shade analysis when the integration is disabled" do
+    allow(Shade).to receive(:enabled?).and_return(false)
+    activity = create(:activity, :with_gpx, user: user)
+
+    expect { described_class.perform_now(activity.id) }
+      .not_to have_enqueued_job(ShadeAnalysisJob)
   end
 
   it "marks the activity failed when there is no GPX" do

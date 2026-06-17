@@ -1,4 +1,8 @@
 class ProfilesController < ApplicationController
+  # Always operates on current_user's own profile — there is no other user's
+  # record to reach, so authorization is satisfied explicitly (audit D-1).
+  before_action :skip_authorization
+
   def edit
     @user = current_user
   end

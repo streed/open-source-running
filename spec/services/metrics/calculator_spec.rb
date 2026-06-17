@@ -115,4 +115,101 @@ RSpec.describe Metrics::Calculator do
       expect(result.distance_meters).to be < 1000
     end
   end
+
+  describe "accuracy under elevation/sampling noise" do
+    # A straight, constant-pace track with a configurable elevation/HR series.
+    def synthetic(elev:, n: 600, dt: 1, speed: 3.0, type: "run", hr: nil)
+      t0 = Time.utc(2024, 6, 1, 12, 0, 0)
+      points = (0...n).map do |i|
+        Gpx::Point.new(lat: 45.0 + (speed * dt * i) / 111_320.0, lng: -122.0,
+                       elevation: elev.call(i), time: t0 + (i * dt), heart_rate: hr&.call(i), cadence: nil)
+      end
+      Gpx::ParsedTrack.new(points: points, name: nil, description: nil, activity_type: type, started_at: t0)
+    end
+
+    it "does not let elevation noise inflate calories or grade-adjusted pace on flat ground" do
+      rng = Random.new(20_240_601)
+      noise = Array.new(600) { rng.rand(-0.8..0.8) }
+      clean = described_class.call(synthetic(elev: ->(_i) { 50.0 }), activity_type: "run", weight_kg: 70).value!
+      noisy = described_class.call(synthetic(elev: ->(i) { 50.0 + noise[i] }), activity_type: "run", weight_kg: 70).value!
+
+      # Differentiating the SMOOTHED elevation keeps the noisy-flat estimate close
+      # to the clean-flat one; differentiating raw elevation inflated it ~50%+.
+      expect(noisy.calories).to be_within(0.25 * clean.calories).of(clean.calories)
+      # Flat ground => grade-adjusted pace ≈ real pace.
+      expect(noisy.gap_seconds_per_km).to be_within(40).of(noisy.splits["km"].first["pace_s_per_unit"])
+    end
+
+    it "makes per-split elevation gain and loss sum to the activity total" do
+      rng = Random.new(7)
+      elev = ->(i) { 50.0 + (i * 0.03) + rng.rand(-0.6..0.6) } # ~30 m net climb over the track
+      result = described_class.call(synthetic(elev: elev, n: 1000), activity_type: "run", weight_kg: 70).value!
+
+      split_gain = result.splits["km"].sum { |s| s["elevation_gain_m"] }
+      split_loss = result.splits["km"].sum { |s| s["elevation_loss_m"] }
+      # One continuous deadband pass attributed per split reconciles the per-split
+      # totals with the activity total (to within per-split rounding), instead of
+      # the old shortfall from resetting the reference at every km boundary.
+      expect(split_gain).to be_within(0.3).of(result.elevation_gain_meters)
+      expect(split_loss).to be_within(0.3).of(result.elevation_loss_meters)
+      result.splits["km"].each { |s| expect(s["elevation_gain_m"]).to be <= result.elevation_gain_meters + 0.1 }
+    end
+
+    it "does not drop a gentle climb that stays under the deadband within each split" do
+      # ~1.6 m of climb per km — below the 2.5 m deadband — so an independent
+      # per-split pass would report ~0 gain on every km even though the route as a
+      # whole clearly climbs. The continuous pass attributes it instead of losing it.
+      result = described_class.call(synthetic(elev: ->(i) { 50.0 + (i * 0.004) }, n: 2500),
+                                    activity_type: "run", weight_kg: 70).value!
+
+      split_gain = result.splits["km"].sum { |s| s["elevation_gain_m"] }
+      expect(result.elevation_gain_meters).to be > 5
+      expect(split_gain).to be_within(0.3).of(result.elevation_gain_meters)
+    end
+
+    it "excludes sub-zone-1 heart rate from zone time and relative effort" do
+      track = synthetic(elev: ->(_i) { 50.0 }, n: 120, hr: ->(_i) { 80 }) # 80 < 0.5*190 Z1 floor
+      result = described_class.call(track, activity_type: "run", max_heart_rate: 190).value!
+
+      expect(result.hr_zone_seconds.sum).to eq(0)
+      expect(result.relative_effort).to eq(0)
+    end
+
+    it "time-weights average heart rate so uneven sampling does not skew it" do
+      t0 = Time.utc(2024, 6, 1, 12, 0, 0)
+      mk = ->(i, sec, bpm) { Gpx::Point.new(lat: 45.0 + (i * 0.0001), lng: -122.0, elevation: 50.0, time: t0 + sec, heart_rate: bpm, cadence: nil) }
+      points = [ mk.call(0, 0, 100), mk.call(1, 600, 100), mk.call(2, 601, 180), mk.call(3, 602, 180), mk.call(4, 603, 180) ]
+      track = Gpx::ParsedTrack.new(points: points, name: nil, description: nil, activity_type: "run", started_at: t0)
+
+      # Point mean would be 148; nearly all TIME is spent at 100, so the
+      # time-weighted average is ~100.
+      expect(described_class.call(track, activity_type: "run").value!.average_heart_rate).to eq(100)
+    end
+
+    it "reports consistent elevation gain whether the route is sampled densely or sparsely" do
+      # Same physical hill (climb 40 m then descend over ~2 km), same noise
+      # amplitude, recorded at 1 Hz and at ~1/5 Hz. Distance-based smoothing keeps
+      # both near the true 40 m; a point-based window would smooth 5x more ground
+      # on the dense track and diverge.
+      hill = ->(d) { 50.0 + (d <= 1000.0 ? 40.0 * d / 1000.0 : 40.0 * (2000.0 - d) / 1000.0) }
+      build = lambda do |dt, seed|
+        rng = Random.new(seed)
+        n = (2000.0 / (3.0 * dt)).to_i + 1
+        pts = (0...n).map do |i|
+          d = 3.0 * dt * i
+          Gpx::Point.new(lat: 45.0 + (d / 111_320.0), lng: -122.0,
+                         elevation: hill.call(d) + rng.rand(-0.8..0.8),
+                         time: Time.utc(2024, 6, 1, 12) + (i * dt), heart_rate: nil, cadence: nil)
+        end
+        Gpx::ParsedTrack.new(points: pts, name: nil, description: nil, activity_type: "run", started_at: nil)
+      end
+
+      dense = described_class.call(build.call(1, 11), activity_type: "run", weight_kg: 70).value!
+      sparse = described_class.call(build.call(5, 12), activity_type: "run", weight_kg: 70).value!
+
+      expect(dense.elevation_gain_meters).to be_within(12).of(40)
+      expect(sparse.elevation_gain_meters).to be_within(12).of(40)
+      expect(dense.elevation_gain_meters).to be_within(12).of(sparse.elevation_gain_meters)
+    end
+  end
 end

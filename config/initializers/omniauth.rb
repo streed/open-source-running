@@ -1,6 +1,6 @@
-# Wires the OmniAuth middleware for the enabled providers only. These are
-# account-LINKING flows for an already-signed-in user (to import their
-# activities) — not "sign in with Garmin", so Devise login is untouched.
+# Wires the OmniAuth middleware for the Garmin/Suunto account-LINKING flows (an
+# already-signed-in user connecting their account to import activities) — not
+# "sign in with Garmin", so Devise login is untouched.
 require Rails.root.join("lib/omniauth/strategies/garmin").to_s
 require Rails.root.join("lib/omniauth/strategies/suunto").to_s
 
@@ -15,6 +15,11 @@ OmniAuth.config.before_request_phase = proc do |env|
   env["warden"]&.authenticate!(scope: :user)
 end
 
+# Credentials are resolved per-request via a setup phase (Integrations.settings →
+# AppConfig → ENV/DB) rather than baked in at boot, so a provider configured from
+# the admin dashboard works without a restart. A provider with no credentials
+# simply fails the OAuth handshake (→ our failure page); the connect UI only
+# offers providers that Integrations.enabled? reports as ready.
 Rails.application.config.middleware.use OmniAuth::Builder do
   strategies = {
     "garmin" => OmniAuth::Strategies::Garmin,
@@ -22,15 +27,18 @@ Rails.application.config.middleware.use OmniAuth::Builder do
   }
 
   Integrations::PROVIDERS.each_value do |prov|
-    settings = Rails.application.config.x.integrations.public_send(prov.key.to_sym)
-    next unless settings&.enabled && settings.client_id.present? && settings.client_secret.present?
-
-    provider strategies.fetch(prov.key), settings.client_id, settings.client_secret,
-             scope: prov.default_scope,
-             client_options: {
-               site: prov.api_base,
-               authorize_url: prov.authorize_url,
-               token_url: prov.token_url
+    provider strategies.fetch(prov.key),
+             setup: lambda { |env|
+               creds = Integrations.settings(prov.key)
+               options = env["omniauth.strategy"].options
+               options[:client_id] = creds&.client_id
+               options[:client_secret] = creds&.client_secret
+               options[:scope] = prov.default_scope
+               options[:client_options] = {
+                 site: prov.api_base,
+                 authorize_url: prov.authorize_url,
+                 token_url: prov.token_url
+               }
              }
   end
 end

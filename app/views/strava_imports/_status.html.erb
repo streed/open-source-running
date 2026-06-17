@@ -27,13 +27,13 @@
         </div>
       </div>
     <% when :processed %>
-      <p class="text-sm font-medium text-emerald-600 dark:text-emerald-400">Import complete.</p>
+      <p class="text-sm font-medium text-emerald-400">Import complete.</p>
     <% when :failed %>
-      <p class="text-sm font-medium text-rose-600 dark:text-rose-400"><%= import.error_message.presence || "Import failed." %></p>
+      <p class="text-sm font-medium text-rose-400"><%= import.error_message.presence || "Import failed." %></p>
     <% end %>
 
     <dl class="mt-4 grid grid-cols-3 gap-3 text-center">
-      <% [["Imported", import.activities_created], ["Skipped (dupes)", import.activities_skipped], ["Failed", import.files_failed]].each do |label, value| %>
+      <% [["Imported", import.activities_created], ["Skipped", import.activities_skipped], ["Failed", import.files_failed]].each do |label, value| %>
         <div class="rounded-lg p-3" style="background: var(--surface-2)">
           <dt class="metric-label"><%= label %></dt>
           <dd class="metric-value mt-1"><%= value %></dd>

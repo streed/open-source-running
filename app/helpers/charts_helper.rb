@@ -74,8 +74,10 @@ module ChartsHelper
     end
   end
 
-  # A compact bar sparkline, e.g. weekly distance on the dashboard.
-  def svg_bar_chart(values, height: 64, color: "#0ea5e9")
+  # A compact bar sparkline, e.g. weekly distance on the dashboard. When
+  # `labels` is given (one per value), each bar gets a native SVG `<title>` so
+  # hovering shows that bar's value as a tooltip.
+  def svg_bar_chart(values, height: 64, color: "#0ea5e9", labels: nil)
     nums = values.map(&:to_f)
     return content_tag(:p, "—", class: "text-sm text-stone-400") if nums.empty?
 
@@ -84,17 +86,27 @@ module ChartsHelper
     gap = 4
     width = 360
     bar_w = [ (width - (gap * (count - 1))).to_f / count, 1 ].max
+    slot = bar_w + gap
 
     bars = nums.each_with_index.map do |v, i|
       h = (v / max) * (height - 4)
-      x = i * (bar_w + gap)
+      x = i * slot
       y = height - h
       tag.rect(x: x.round(1), y: y.round(1), width: bar_w.round(1), height: h.round(1), rx: 2, fill: color)
     end
 
+    # Transparent full-height hit areas keep every column hoverable — including
+    # weeks with a zero (or near-zero) bar that would be too small to target.
+    hits = Array(labels).each_index.map do |i|
+      tag.rect(x: (i * slot).round(1), y: 0, width: slot.round(1), height: height,
+               fill: "transparent", style: "pointer-events:all") do
+        tag.title(labels[i])
+      end
+    end
+
     content_tag(:svg, class: "w-full", viewBox: "0 0 #{width} #{height}",
                       preserveAspectRatio: "none", role: "img", style: "height:#{height}px") do
-      safe_join(bars)
+      safe_join(bars + hits)
     end
   end
 end

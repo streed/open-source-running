@@ -1,0 +1,100 @@
+<% content_for :title, page_title("Integrations · Admin") %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text)">Integrations</h1>
+      <p class="mt-1 text-sm muted">
+        Instance-wide OAuth app credentials for activity import — you register one developer app per
+        provider here (both require approved developer access). Each user then links their own account
+        under Connections.
+      </p>
+    </div>
+    <%= render "admin/nav" %>
+  </div>
+
+  <div class="card card-pad" style="border-color: color-mix(in oklab, var(--brand-sun) 30%, transparent)">
+    <p class="text-sm muted">
+      <span class="chip chip-warn mr-1">Heads up</span>
+      Garmin and Suunto don't offer open API access. Before you can configure either here, you must
+      apply for and be granted a developer/partner app — the
+      <strong style="color: var(--text)">Garmin Connect Developer Program</strong> and
+      <strong style="color: var(--text)">Suunto Partner API access</strong>. Approval is at each
+      provider's discretion and can take time. Without it, leave these disabled; Strava bulk-export
+      import needs no approval and is always available under Connections.
+    </p>
+  </div>
+
+  <%= form_with url: admin_integrations_path, method: :patch, class: "space-y-6" do %>
+    <% @providers.each do |provider| %>
+      <% key = provider.key %>
+      <% pinned = AppConfig.integration_env_pinned?(key) %>
+      <% creds = @setting %>
+      <section class="card card-pad space-y-4">
+        <div class="flex items-center justify-between">
+          <p class="section-title"><%= provider.label %></p>
+          <%= status_chip Integrations.enabled?(key), on: "Configured", off: "Not configured" %>
+        </div>
+
+        <% if pinned %>
+          <p class="rounded-lg px-3 py-2 text-sm muted" style="background: var(--surface-2)">
+            Configured via environment variables (read-only). Unset <%= key.upcase %>_CLIENT_ID / _CLIENT_SECRET / _ENABLED to manage it here.
+          </p>
+        <% else %>
+          <label class="flex items-center gap-2 text-sm muted">
+            <%= check_box_tag "#{key}[enabled]", "1", creds.public_send("#{key}_enabled") %>
+            Enable <%= provider.label %> import
+          </label>
+
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <%= label_tag "#{key}_client_id", "Client ID", class: "mb-1 block text-sm font-medium muted" %>
+              <%= text_field_tag "#{key}[client_id]", creds.public_send("#{key}_client_id"), id: "#{key}_client_id", autocomplete: "off", class: field_classes %>
+            </div>
+            <div>
+              <% secret_set = creds.secret_present?("#{key}_client_secret") %>
+              <%= label_tag "#{key}_client_secret", "Client secret", class: "mb-1 block text-sm font-medium muted" %>
+              <%= password_field_tag "#{key}[client_secret]", "", id: "#{key}_client_secret", autocomplete: "new-password",
+                    placeholder: (secret_set ? "•••••• (leave blank to keep)" : ""), class: field_classes %>
+            </div>
+            <% if provider.subscription_key? %>
+              <div class="sm:col-span-2">
+                <% sub_set = creds.secret_present?(:suunto_subscription_key) %>
+                <%= label_tag "#{key}_subscription_key", "Subscription key", class: "mb-1 block text-sm font-medium muted" %>
+                <%= password_field_tag "#{key}[subscription_key]", "", id: "#{key}_subscription_key", autocomplete: "new-password",
+                      placeholder: (sub_set ? "•••••• (leave blank to keep)" : ""), class: field_classes %>
+                <p class="mt-1 text-xs faint">Azure APIM subscription key, sent on every Suunto data request.</p>
+              </div>
+            <% end %>
+            <% unless AppConfig.webhook_token_env_pinned?(key) %>
+              <div class="sm:col-span-2">
+                <% token_set = creds.secret_present?("#{key}_webhook_token") %>
+                <%= label_tag "#{key}_webhook_token", "Webhook secret (recommended)", class: "mb-1 block text-sm font-medium muted" %>
+                <%= password_field_tag "#{key}[webhook_token]", "", id: "#{key}_webhook_token", autocomplete: "new-password",
+                      placeholder: (token_set ? "•••••• (leave blank to keep)" : ""), class: field_classes %>
+                <p class="mt-1 text-xs faint">
+                  Shared secret that authenticates inbound <%= provider.label %> pings. When set, append
+                  <code class="rounded px-1" style="background: var(--surface-2)">?token=YOUR_SECRET</code> to the webhook URL you register
+                  (or send it as the <code class="rounded px-1" style="background: var(--surface-2)">X-Webhook-Token</code> header). Without
+                  it, anyone who learns a user's provider id could trigger imports into their account.
+                </p>
+              </div>
+            <% end %>
+          </div>
+
+          <p class="text-xs faint">
+            Redirect URI to register with <%= provider.label %>:
+            <code class="rounded px-1" style="background: var(--surface-2)"><%= integration_callback_url(provider: key) %></code>
+          </p>
+          <p class="text-xs faint">
+            Webhook URL to register with <%= provider.label %>:
+            <code class="rounded px-1" style="background: var(--surface-2)"><%= integration_webhook_url(provider: key) %></code>
+          </p>
+        <% end %>
+      </section>
+    <% end %>
+
+    <% if @providers.any? { |p| !AppConfig.integration_env_pinned?(p.key) } %>
+      <%= submit_tag "Save integrations", class: "btn btn-primary" %>
+    <% end %>
+  <% end %>
+</div>

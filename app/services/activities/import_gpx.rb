@@ -75,10 +75,11 @@ module Activities
 
     # Recompute and persist the activity's best efforts (foot sports only).
     def store_best_efforts!(track, type)
-      return unless ActivityType.for(type).foot?
+      profile = ActivityType.for(type)
+      return unless profile.foot?
 
       @activity.best_efforts.delete_all
-      Metrics::BestEfforts.new(track.points).call.each do |effort|
+      Metrics::BestEfforts.new(track.points, max_speed: profile.max_speed_mps).call.each do |effort|
         @activity.best_efforts.create!(
           user: @activity.user,
           distance_meters: effort["distance_meters"],

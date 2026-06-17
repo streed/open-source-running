@@ -7,7 +7,7 @@
       <span class="text-xs faint">shared activity</span>
     </div>
     <h1 class="mt-2 text-2xl font-bold tracking-tight" style="color: var(--text)"><%= @activity.display_title %></h1>
-    <p class="mt-1 text-sm faint"><%= @activity.started_at ? l(@activity.started_at, format: :long) : "Date unknown" %></p>
+    <p class="mt-1 text-sm faint"><%= @activity.started_at ? l(@activity.started_at_local, format: :long) : "Date unknown" %></p>
   </div>
 
   <div class="card card-pad">
@@ -19,14 +19,17 @@
     </div>
   </div>
 
+  <% masked = @activity.shared_mask_radius_meters.to_i.positive? %>
   <% if @geojson.present? %>
     <div class="card overflow-hidden"><%= content_tag :div, "", class: "h-80 w-full", data: map_data_attributes(@geojson) %></div>
-    <% if @activity.user.mask_shared_routes? %>
-      <p class="text-xs faint">The start and end of this route are hidden for the owner's privacy.</p>
+    <% if masked %>
+      <p class="text-xs faint">The recorded start and end of this route have been trimmed for the owner's privacy.</p>
     <% end %>
   <% end %>
 
-  <%= render "activities/splits" %>
+  <%= render "activities/splits",
+        splits: @activity.public_splits(split_unit_key, @activity.shared_mask_radius_meters),
+        hide_heart_rate: true %>
 
   <p class="text-center text-xs faint">Shared from <%= link_to app_name, root_path, class: "underline" %></p>
 </div>

@@ -51,7 +51,22 @@ class ActivityStream < ApplicationRecord
     }
   end
 
+  # Distance (metres) hidden at the start and end of the route at this mask
+  # radius, so per-distance data (e.g. splits) overlapping the masked region can
+  # be trimmed on public views. [0, 0] when masking is off or the track is too
+  # short to mask.
+  def masked_distance_bounds(radius_meters)
+    split = Privacy::RouteMask.split(coordinates, radius_meters: radius_meters)
+    [ path_length(split.hidden_start), path_length(split.hidden_end) ]
+  end
+
   private
+
+  def path_length(coords)
+    coords.each_cons(2).sum do |(a_lat, a_lng), (b_lat, b_lng)|
+      Metrics::Formulas.haversine_distance(a_lat, a_lng, b_lat, b_lng)
+    end
+  end
 
   def feature(coords)
     {

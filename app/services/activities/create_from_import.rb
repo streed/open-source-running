@@ -13,6 +13,11 @@ module Activities
   #     #=> Success(activity) | Failure(:duplicate | :unsupported_format | reason)
   class CreateFromImport < ApplicationService
     PARSERS = { gpx: Gpx::Parser, tcx: Tcx::Parser, fit: Fit::Parser }.freeze
+    # Imported title/description come from untrusted files (provider payloads,
+    # Strava's activities.csv). Cap their length so a hostile file can't store an
+    # unbounded blob via the import path (audit hardening).
+    MAX_TITLE_LENGTH = 250
+    MAX_DESCRIPTION_LENGTH = 5_000
 
     def initialize(user:, data:, format:, provider:, external_id:,
                    activity_type: nil, title: nil, description: nil, source_filename: nil)
@@ -50,6 +55,12 @@ module Activities
       @user.activities.exists?(provider: @provider, external_id: @external_id)
     end
 
+    def truncate_field(value, limit)
+      return value if value.blank?
+
+      value.to_s.truncate(limit, omission: "…")
+    end
+
     def unwrap(result)
       case result
       in Dry::Monads::Result::Success(value) then value
@@ -63,8 +74,8 @@ module Activities
         provider: @provider,
         external_id: @external_id,
         activity_type: type,
-        title: @title.presence || track.name,
-        description: @description.presence,
+        title: truncate_field(@title.presence || track.name, MAX_TITLE_LENGTH),
+        description: truncate_field(@description.presence, MAX_DESCRIPTION_LENGTH),
         time_zone: @user.time_zone,
         source_filename: @source_filename,
         synced_from_provider_at: Time.current,

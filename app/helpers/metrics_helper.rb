@@ -22,6 +22,27 @@ module MetricsHelper
     imperial?(user) ? "#{(meters * FT_PER_M).round} ft" : "#{meters.round} m"
   end
 
+  # Short elevation unit for the current user ("ft" or "m"), for column headers
+  # and chart titles that show the unit once alongside bare numbers.
+  def elevation_unit(user = current_user)
+    imperial?(user) ? "ft" : "m"
+  end
+
+  # Elevation as a bare rounded integer in the user's unit (no suffix) — for
+  # compact columns like the splits table where the unit is shown in the header.
+  def elevation_value(meters, user = current_user)
+    return 0 if meters.nil?
+
+    imperial?(user) ? (meters * FT_PER_M).round : meters.round
+  end
+
+  # Vertical ascent rate in the user's elevation unit per hour.
+  def format_vam(meters_per_hour, user = current_user)
+    return "—" if meters_per_hour.nil?
+
+    imperial?(user) ? "#{(meters_per_hour * FT_PER_M).round} ft/h" : "#{meters_per_hour.round} m/h"
+  end
+
   def format_duration(seconds)
     s = seconds.to_i
     return "—" if s <= 0
@@ -40,6 +61,11 @@ module MetricsHelper
     label = imperial?(user) ? "/mi" : "/km"
     total = per_unit.round
     "#{total / 60}:#{format('%02d', total % 60)} #{label}"
+  end
+
+  # Pace axis unit for the current user ("/mi" or "/km").
+  def pace_unit(user = current_user)
+    imperial?(user) ? "/mi" : "/km"
   end
 
   def format_speed(mps, user = current_user)

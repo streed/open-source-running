@@ -22,8 +22,12 @@ module Metrics
       [ 50_000, "50 km" ]
     ].freeze
 
-    def initialize(points)
+    # Mirror Metrics::Calculator so a single bad fix can't fabricate a PR.
+    ZERO_DT_MAX_GAP_M = 5.0
+
+    def initialize(points, max_speed: nil)
       @points = points.select(&:time)
+      @max_speed = max_speed
     end
 
     # Returns [{ "distance_meters", "distance_name", "elapsed_time_seconds" }, ...].
@@ -49,12 +53,21 @@ module Metrics
       n = @points.size
       @dist = Array.new(n, 0.0)
       @time = Array.new(n, 0.0)
-      t0 = @points.first.time
       (1...n).each do |i|
         a = @points[i - 1]
         b = @points[i]
-        @dist[i] = @dist[i - 1] + Formulas.haversine_distance(a.lat, a.lng, b.lat, b.lng)
-        @time[i] = (b.time - t0).to_f
+        d = Formulas.haversine_distance(a.lat, a.lng, b.lat, b.lng)
+        dt = (b.time - a.time).to_f
+        dt = 0.0 if dt.negative? # non-monotonic timestamps: don't let time run backwards
+
+        # Drop GPS teleport spikes, exactly as Metrics::Calculator does, so an
+        # impossible jump can't manufacture an absurdly fast effort window.
+        if (@max_speed && dt.positive? && d / dt > @max_speed) || (dt <= 0 && d > ZERO_DT_MAX_GAP_M)
+          d = 0.0
+        end
+
+        @dist[i] = @dist[i - 1] + d
+        @time[i] = @time[i - 1] + dt
       end
     end
 

@@ -40,7 +40,9 @@ module Gpx
     def trackpoint(xml, point)
       xml.trkpt(lat: point.lat, lon: point.lng) do
         xml.ele(format("%.3f", point.elevation)) unless point.elevation.nil?
-        xml.time(point.time.utc.iso8601) if point.time
+        # Millisecond precision so sub-second (e.g. 10 Hz) samples survive
+        # normalization; whole-second timestamps just gain a harmless .000.
+        xml.time(point.time.utc.iso8601(3)) if point.time
         next unless point.heart_rate || point.cadence
 
         xml.extensions do

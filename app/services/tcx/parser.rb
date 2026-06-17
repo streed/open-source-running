@@ -9,6 +9,9 @@ module Tcx
   #   Tcx::Parser.call(io_or_string) #=> Success(Gpx::ParsedTrack) | Failure(reason)
   class Parser < ApplicationService
     MAX_BYTES = 25 * 1024 * 1024 # 25 MB
+    # Hard ceiling on track points to bound worst-case synchronous metric
+    # computation, mirroring Gpx::Parser (audit MEDIUM-4).
+    MAX_POINTS = 500_000
 
     def initialize(io_or_string, filename: nil)
       @raw = io_or_string.respond_to?(:read) ? io_or_string.read : io_or_string.to_s
@@ -21,6 +24,7 @@ module Tcx
 
       doc = Nokogiri::XML(@raw) { |config| config.nonet }
       return Failure(:invalid_xml) if doc.root.nil?
+      return Failure(:too_many_points) if doc.xpath("count(//*[local-name()='Trackpoint'])") > MAX_POINTS
 
       points = extract_points(doc)
       return Failure(:no_track_points) if points.empty?

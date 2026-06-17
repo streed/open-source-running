@@ -98,6 +98,9 @@ jobs:
       - name: Prepare the test database
         run: bin/rails db:test:prepare
 
+      - name: Build Tailwind CSS
+        run: bin/rails tailwindcss:build
+
       - name: Run the RSpec suite
         run: bundle exec rspec
 

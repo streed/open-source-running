@@ -19,6 +19,10 @@ module Integrations
       connection = upsert!
       Integrations::BackfillJob.perform_later(connection.id)
       Success(connection)
+    rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
+      # The external account is already linked to another user (uniqueness
+      # guard / partial unique index). Refuse rather than hijack the link.
+      Failure(:already_linked)
     end
 
     private

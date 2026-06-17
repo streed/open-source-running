@@ -50,8 +50,8 @@ RSpec.describe Shade::Client do
     expect { client.render("x") }.to raise_error(described_class::ServerError)
   end
 
-  it "raises a timeout Error" do
+  it "raises TimeoutError on a request timeout" do
     stub_request(:post, render_url).to_timeout
-    expect { client.render("x") }.to raise_error(described_class::Error, /timed out/)
+    expect { client.render("x") }.to raise_error(described_class::TimeoutError, /timed out/)
   end
 end

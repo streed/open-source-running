@@ -1,0 +1,83 @@
+<% content_for :title, page_title("Users · Admin") %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text)">Users</h1>
+      <p class="mt-1 text-sm muted"><%= pluralize(@users.length, "account") %> on this instance.</p>
+    </div>
+    <%= render "admin/nav" %>
+  </div>
+
+  <div class="card overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="border-b text-left" style="border-color: var(--border)">
+          <th class="px-4 py-3 font-medium faint">User</th>
+          <th class="px-4 py-3 font-medium faint">Role</th>
+          <th class="px-4 py-3 font-medium faint">Status</th>
+          <th class="px-4 py-3 text-right font-medium faint">Activities</th>
+          <th class="px-4 py-3 font-medium faint">Joined</th>
+          <th class="px-4 py-3 font-medium faint"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @users.each do |user| %>
+          <% pol = policy([ :admin, user ]) %>
+          <tr class="border-b align-middle" style="border-color: var(--border)">
+            <td class="px-4 py-3">
+              <p class="font-medium" style="color: var(--text)">
+                <%= user.display_name %>
+                <% if user == current_user %><span class="faint">(you)</span><% end %>
+              </p>
+              <p class="text-xs faint"><%= user.email %></p>
+            </td>
+            <td class="px-4 py-3">
+              <% if user.admin? %>
+                <span class="chip chip-accent">Admin</span>
+              <% else %>
+                <span class="chip">Member</span>
+              <% end %>
+            </td>
+            <td class="px-4 py-3">
+              <% if user.respond_to?(:access_locked?) && user.access_locked? %>
+                <span class="chip chip-danger">Locked</span>
+              <% elsif user.respond_to?(:confirmed?) && !user.confirmed? %>
+                <span class="chip chip-warn">Unconfirmed</span>
+              <% else %>
+                <span class="muted">Active</span>
+              <% end %>
+            </td>
+            <td class="px-4 py-3 text-right tnum"><%= user.activities_count %></td>
+            <td class="px-4 py-3 muted"><%= user.created_at.to_date.to_fs(:long) %></td>
+            <td class="px-4 py-3">
+              <div class="flex flex-wrap items-center justify-end gap-1.5">
+                <% if pol.promote? %>
+                  <%= button_to "Make admin", promote_admin_user_path(user), method: :patch,
+                        class: "btn btn-ghost px-3 py-1.5 text-xs" %>
+                <% end %>
+                <% if pol.demote? %>
+                  <%= button_to "Revoke admin", demote_admin_user_path(user), method: :patch,
+                        form: { data: { turbo_confirm: "Revoke admin from #{user.display_name}?" } },
+                        class: "btn btn-ghost px-3 py-1.5 text-xs" %>
+                <% end %>
+                <% if pol.confirm? %>
+                  <%= button_to "Confirm", confirm_admin_user_path(user), method: :patch,
+                        class: "btn btn-ghost px-3 py-1.5 text-xs" %>
+                <% end %>
+                <% if pol.unlock? %>
+                  <%= button_to "Unlock", unlock_admin_user_path(user), method: :patch,
+                        class: "btn btn-ghost px-3 py-1.5 text-xs" %>
+                <% end %>
+                <% if pol.destroy? %>
+                  <%= button_to "Delete", admin_user_path(user), method: :delete,
+                        form: { data: { turbo_confirm: "Delete #{user.display_name} and all their activities? This can't be undone." } },
+                        class: "btn btn-ghost px-3 py-1.5 text-xs", style: "color: #f87171" %>
+                <% end %>
+              </div>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>

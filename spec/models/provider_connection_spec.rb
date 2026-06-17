@@ -44,4 +44,32 @@ RSpec.describe ProviderConnection do
   it "labels itself from the provider registry" do
     expect(build(:provider_connection_values, provider: "garmin").label).to eq("Garmin Connect")
   end
+
+  # audit D-2 / MEDIUM-1: one external provider account may be connected to only
+  # one user, so an unauthenticated webhook keyed on external_user_id can't route
+  # a victim's import into a different account.
+  describe "unique connected external account" do
+    let(:other) { create(:user) }
+
+    it "forbids two users from connecting the same external account" do
+      user.provider_connections.create!(provider: "garmin", external_user_id: "shared-1", status: :connected)
+      dup = other.provider_connections.build(provider: "garmin", external_user_id: "shared-1", status: :connected)
+
+      expect(dup).not_to be_valid
+      expect(dup.errors[:external_user_id]).to include("is already linked to another account")
+    end
+
+    it "ignores stale error/revoked links from a previous owner" do
+      user.provider_connections.create!(provider: "garmin", external_user_id: "shared-2", status: :revoked)
+      fresh = other.provider_connections.build(provider: "garmin", external_user_id: "shared-2", status: :connected)
+
+      expect(fresh).to be_valid
+    end
+
+    it "lets the same user reconnect their own account" do
+      conn = user.provider_connections.create!(provider: "garmin", external_user_id: "mine", status: :connected)
+      conn.external_user_id = "mine"
+      expect(conn).to be_valid
+    end
+  end
 end

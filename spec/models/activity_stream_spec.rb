@@ -39,5 +39,31 @@ RSpec.describe ActivityStream do
     it "is nil when nothing is hidden (radius zero)" do
       expect(stream.hidden_segments_geojson(0)).to be_nil
     end
+
+    it "returns a single hidden segment when the whole route sits inside a zone" do
+      loop_stream = activity.create_activity_stream!(
+        data: { "lat" => [ 45.0, 45.001, 45.0 ], "lng" => [ -122.0, -122.0, -122.0 ] }, point_count: 3
+      )
+      hidden = loop_stream.hidden_segments_geojson(1000)
+
+      expect(hidden.dig("geometry", "coordinates").size).to eq(1)
+      expect(hidden.dig("properties", "hidden")).to be(true)
+    end
+  end
+
+  # audit MEDIUM-7: feeds public split trimming so the masked start/end region's
+  # per-split data isn't published.
+  describe "#masked_distance_bounds" do
+    it "reports the distance hidden at each end of the route" do
+      hidden_start, hidden_end = stream.masked_distance_bounds(1000)
+
+      expect(hidden_start).to be > 0
+      expect(hidden_end).to be > 0
+      expect(hidden_start).to be_within(300).of(1000) # ~1 km trimmed off a straight track
+    end
+
+    it "is [0, 0] when masking is off" do
+      expect(stream.masked_distance_bounds(0)).to eq([ 0, 0 ])
+    end
   end
 end

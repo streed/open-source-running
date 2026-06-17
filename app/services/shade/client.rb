@@ -15,8 +15,9 @@ module Shade
     class EmailUnverifiedError < Error; end  # 403 — account email not verified
     class PayloadTooLargeError < Error; end  # 413 — file > 5 MB or route > 200 km
     class UnprocessableError < Error; end    # 422 — no <time> tags to classify
-    class RateLimitedError < Error; end      # 429 — over quota
-    class ServerError < Error; end           # 5xx
+    class RateLimitedError < Error; end      # 429 — over quota (transient)
+    class ServerError < Error; end           # 5xx (transient)
+    class TimeoutError < Error; end          # request timed out (transient)
 
     def initialize(api_key:, base_url: "https://shady.run", timeout: 45)
       @api_key = api_key
@@ -48,7 +49,7 @@ module Shade
 
       handle(http(uri).request(request))
     rescue Net::OpenTimeout, Net::ReadTimeout => e
-      raise Error, "shade request timed out: #{e.message}"
+      raise TimeoutError, "shade request timed out: #{e.message}"
     end
 
     def multipart_body(boundary, gpx_data, filename)

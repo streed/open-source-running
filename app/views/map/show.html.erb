@@ -1,0 +1,29 @@
+<% content_for :title, page_title("Map") %>
+<div class="space-y-6">
+  <div class="flex items-end justify-between gap-4">
+    <div>
+      <p class="section-title">Map</p>
+      <h1 class="mt-1 text-2xl font-bold tracking-tight" style="color: var(--text)">Your activity starts</h1>
+    </div>
+    <% if @start_points.any? %>
+      <p class="text-sm muted">
+        <%= number_with_delimiter(@start_points.count) %> <%= "activity".pluralize(@start_points.count) %>
+      </p>
+    <% end %>
+  </div>
+
+  <% if @start_points.any? %>
+    <div class="card overflow-hidden">
+      <%= content_tag :div, "", class: "w-full", style: "height: 70vh", data: start_map_data_attributes(@start_points) %>
+    </div>
+    <p class="text-xs faint">Click a pin to open that activity.</p>
+    <% if @start_points.truncated %>
+      <p class="text-xs faint">Showing your most recent activities — older ones are omitted to keep the map fast.</p>
+    <% end %>
+  <% else %>
+    <div class="card card-pad py-16 text-center">
+      <p class="muted">No activity starts to map yet.</p>
+      <%= link_to "Upload a GPX with a route", new_activity_path, class: "mt-2 inline-block font-semibold", style: "color: var(--accent)" %>
+    </div>
+  <% end %>
+</div>

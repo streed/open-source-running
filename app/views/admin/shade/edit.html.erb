@@ -1,0 +1,51 @@
+<% content_for :title, page_title("Shade · Admin") %>
+<div class="space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text)">Shade analysis</h1>
+      <p class="mt-1 text-sm muted">
+        Optional. Sends each processed activity's GPX to
+        <a href="https://shady.run" class="underline" style="color: var(--text)">shady.run</a>
+        for per-point sun/shade classification. When off, everything else works — activities just
+        skip shade analysis. Get an API key at shady.run.
+      </p>
+    </div>
+    <%= render "admin/nav" %>
+  </div>
+
+  <div class="card card-pad">
+    <div class="flex items-center justify-between">
+      <p class="section-title">Status</p>
+      <%= status_chip Shade.enabled?, on: "Active", off: "Off" %>
+    </div>
+  </div>
+
+  <% if AppConfig.shade_env_pinned? %>
+    <div class="card card-pad">
+      <p class="text-sm muted">
+        Shade is configured with environment variables, so it's read-only here.
+        Unset <code>SHADE_ENABLED</code> and <code>SHADE_API_KEY</code> to manage it from the dashboard.
+      </p>
+    </div>
+  <% else %>
+    <%= form_with url: admin_shade_path, method: :patch, class: "space-y-6" do %>
+      <%= fields :setting, model: @setting do |f| %>
+        <section class="card card-pad space-y-4">
+          <label class="flex items-center gap-2 text-sm muted">
+            <%= f.check_box :shade_enabled, checked: @setting.shade_enabled %>
+            Enable shade analysis
+          </label>
+
+          <div>
+            <%= f.label :shade_api_key, "API key", class: "mb-1 block text-sm font-medium muted" %>
+            <%= f.password_field :shade_api_key, value: "", autocomplete: "new-password",
+                  placeholder: @setting.secret_present?(:shade_api_key) ? "•••••• (leave blank to keep)" : "sk_live_…", class: field_classes %>
+            <p class="mt-1 text-xs faint">Without a key, shade analysis stays off even when enabled.</p>
+          </div>
+        </section>
+      <% end %>
+
+      <%= submit_tag "Save shade settings", class: "btn btn-primary" %>
+    <% end %>
+  <% end %>
+</div>

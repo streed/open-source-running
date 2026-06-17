@@ -47,7 +47,27 @@ RSpec.describe Shade::Analyze do
       expect(sa.route_geojson["type"]).to eq("FeatureCollection")
     end
 
-    it "marks the analysis failed on an API error" do
+    it "stores the terrain shadow grid as a gzipped attachment" do
+      grid = { "bounds" => [ -122.0, 45.0, -121.9, 45.1 ], "nx" => 2, "ny" => 2,
+               "n_azimuths" => 4, "horizons" => Array.new(4) { [ 5, 5, 5, 5 ] } }
+      allow(client).to receive(:render).and_return(payload.merge("shadow_grid" => grid))
+
+      sa = described_class.call(activity, client: client).value!.reload
+
+      expect(sa.shadow_grid).to be_attached
+      expect(sa).to be_shadow_overlay_ready
+      restored = JSON.parse(ActiveSupport::Gzip.decompress(sa.shadow_grid.download))
+      expect(restored["nx"]).to eq(2)
+    end
+
+    it "still succeeds when the response has no shadow grid" do
+      sa = described_class.call(activity, client: client).value!.reload
+
+      expect(sa).to be_processed
+      expect(sa.shadow_grid).not_to be_attached
+    end
+
+    it "marks the analysis failed on a permanent API error" do
       allow(client).to receive(:render).and_raise(Shade::Client::AuthError, "bad key")
 
       result = described_class.call(activity, client: client)
@@ -55,6 +75,15 @@ RSpec.describe Shade::Analyze do
       expect(result).to be_failure
       expect(result.failure).to eq([ :auth, "bad key" ])
       expect(activity.reload.shade_analysis).to be_failed
+    end
+
+    it "lets a transient API error propagate for the job to retry, leaving no failure recorded" do
+      allow(client).to receive(:render).and_raise(Shade::Client::ServerError, "503")
+
+      expect { described_class.call(activity, client: client) }
+        .to raise_error(Shade::Client::ServerError)
+      # The row is left untouched (not marked failed/skipped) so a retry can resume it.
+      expect(activity.reload.shade_analysis).to be_nil
     end
 
     it "skips when the GPX has no per-point timestamps" do

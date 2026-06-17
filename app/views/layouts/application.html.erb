@@ -9,18 +9,6 @@
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
 
-    <%# Apply the saved/system theme before paint to avoid a flash of the wrong theme. %>
-    <script nonce="<%= content_security_policy_nonce %>">
-      (function () {
-        try {
-          var t = localStorage.getItem("theme");
-          if (t === "dark" || (!t && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
-            document.documentElement.classList.add("dark");
-          }
-        } catch (e) {}
-      })();
-    </script>
-
     <%= yield :head %>
 
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -44,18 +32,24 @@
 
         <div class="flex items-center gap-1.5">
           <% if user_signed_in? %>
-            <div class="mr-1 hidden items-center gap-1 sm:flex">
-              <%= nav_link_to "Dashboard", dashboard_path %>
-              <%= nav_link_to "Activities", activities_path %>
-              <%= nav_link_to "Heatmap", heatmap_path %>
-              <%= nav_link_to "Connections", integrations_path %>
-              <%= nav_link_to "Settings", edit_profile_path %>
-            </div>
-            <%= render "shared/theme_toggle" %>
-            <%= link_to "Upload", new_activity_path, class: "btn btn-primary" %>
+            <%# While onboarding is still pending, every primary link just bounces
+                back to the gate, so show only Sign out until it's done. %>
+            <% if current_user.onboarded? %>
+              <div class="mr-1 hidden items-center gap-1 sm:flex">
+                <%= nav_link_to "Dashboard", dashboard_path %>
+                <%= nav_link_to "Activities", activities_path %>
+                <%= nav_link_to "Heatmap", heatmap_path %>
+                <%= nav_link_to "Map", map_path %>
+                <%= nav_link_to "Connections", integrations_path %>
+                <%= nav_link_to "Settings", edit_profile_path %>
+                <% if current_user.admin? %>
+                  <%= nav_link_to "Admin", admin_root_path %>
+                <% end %>
+              </div>
+              <%= link_to "Upload", new_activity_path, class: "btn btn-primary" %>
+            <% end %>
             <%= button_to "Sign out", destroy_user_session_path, method: :delete, class: "nav-link" %>
           <% else %>
-            <%= render "shared/theme_toggle" %>
             <%= link_to "Sign in", new_user_session_path, class: "nav-link" %>
             <%= link_to "Sign up", new_user_registration_path, class: "btn btn-primary" %>
           <% end %>

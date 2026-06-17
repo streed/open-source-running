@@ -13,6 +13,19 @@ class ProviderConnection < ApplicationRecord
   validates :external_user_id, presence: true
   validates :provider, uniqueness: { scope: :user_id }
 
+  # A given external provider account may be linked (connected) to only one user,
+  # so an unauthenticated provider webhook keyed on external_user_id can't route a
+  # victim's import into someone else's account (audit D-2 / MEDIUM-1). Backed by a
+  # partial unique index for the concurrent case. Only enforced on connected rows
+  # so a stale error/revoked link from a prior owner doesn't block a new one.
+  validates :external_user_id,
+            uniqueness: {
+              scope: :provider,
+              conditions: -> { connected },
+              message: "is already linked to another account"
+            },
+            if: :connected?
+
   # Refresh a little before the deadline so a token never expires mid-request.
   REFRESH_WINDOW = 10.minutes
 

@@ -8,6 +8,10 @@ require "oauth2"
 module Integrations
   module_function
 
+  # Resolved per-provider operator credentials (ENV → DB Setting, via AppConfig).
+  # subscription_key is Suunto-only (nil for providers that don't use one).
+  Credentials = Data.define(:enabled, :client_id, :client_secret, :subscription_key)
+
   PROVIDERS = {
     "garmin" => Provider.new(
       key: "garmin",
@@ -40,9 +44,10 @@ module Integrations
     provider(key)
   end
 
-  # Operator secrets for a provider (config/initializers/integrations.rb).
+  # Operator credentials for a provider, resolved ENV → DB (AppConfig). Set via
+  # ENV or the admin dashboard; ENV wins.
   def settings(key)
-    Rails.application.config.x.integrations&.public_send(key.to_sym)
+    AppConfig.integration(key)
   end
 
   # Configured AND turned on — like Shade.enabled?.
@@ -65,6 +70,15 @@ module Integrations
 
   # OAuth2 client for token refresh + authenticated API calls — the same library
   # OmniAuth uses under the hood, so tokens it issues round-trip cleanly.
+  #
+  # max_redirects: 0 disables redirect-following on every request this client
+  # makes. Garmin activity downloads start from an attacker-supplied (webhook)
+  # callbackURL that we restrict to *.garmin.com; without this, the oauth2 gem
+  # would follow up to 5 redirects WITHOUT re-checking that allowlist, letting a
+  # garmin.com open-redirect bounce the authenticated fetch onto an internal
+  # address (SSRF — audit HIGH-1). Token/data endpoints never legitimately
+  # redirect, so disabling it is safe. Explicit timeouts bound a slow/huge
+  # response (audit MEDIUM-3).
   def oauth_client(key)
     prov = provider(key)
     s = settings(key)
@@ -72,7 +86,16 @@ module Integrations
       s.client_id, s.client_secret,
       site: prov.api_base,
       authorize_url: prov.authorize_url,
-      token_url: prov.token_url
+      token_url: prov.token_url,
+      max_redirects: 0,
+      connection_opts: { request: { open_timeout: 10, timeout: 30 } }
     )
+  end
+
+  # Optional per-provider shared secret that authenticates inbound webhooks.
+  # Resolved ENV (<PROVIDER>_WEBHOOK_TOKEN) → DB Setting, via AppConfig. nil/blank
+  # means no secret is configured for this provider.
+  def webhook_token(key)
+    AppConfig.webhook_token(key)
   end
 end

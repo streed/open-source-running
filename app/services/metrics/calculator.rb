@@ -5,9 +5,13 @@ module Metrics
   #
   #   Metrics::Calculator.call(track, activity_type: "run", weight_kg: 70)
   class Calculator < ApplicationService
-    ELEVATION_SMOOTHING_WINDOW = 5
+    # Smoothing windows are defined in physical units (± metres of ground distance
+    # for elevation, ± seconds for speed) rather than a point count, so the same
+    # route smooths identically whether recorded at 1 Hz or with sparse "smart
+    # recording". See Formulas.windowed_average.
+    ELEVATION_SMOOTHING_RADIUS_M = 20.0
     ELEVATION_THRESHOLD_M = 2.5
-    SPEED_SMOOTHING_WINDOW = 5
+    SPEED_SMOOTHING_RADIUS_S = 5.0
     GRADE_GATE = 0.02
     ZERO_DT_MAX_GAP_M = 5.0
     MAX_STREAM_POINTS = 2000
@@ -60,15 +64,31 @@ module Metrics
         @seg_dist[i] = dist
         @seg_time[i] = dt
         @seg_speed[i] = speed
-        elev_delta = a.elevation && b.elevation ? b.elevation - a.elevation : 0.0
-        @grade[i] = dist.positive? ? elev_delta / dist : 0.0
       end
 
       @cum_dist = Array.new(n, 0.0)
-      (1...n).each { |i| @cum_dist[i] = @cum_dist[i - 1] + @seg_dist[i] }
+      cum_time = Array.new(n, 0.0)
+      (1...n).each do |i|
+        @cum_dist[i] = @cum_dist[i - 1] + @seg_dist[i]
+        cum_time[i] = cum_time[i - 1] + @seg_time[i]
+      end
       @total_distance = @cum_dist.last
-      @smoothed_elev = Formulas.moving_average(@points.map(&:elevation), window: ELEVATION_SMOOTHING_WINDOW)
-      @smoothed_speed = Formulas.moving_average(@seg_speed, window: SPEED_SMOOTHING_WINDOW)
+
+      # Smooth elevation over a fixed ground DISTANCE and speed over a fixed TIME
+      # span (rate-independent), then differentiate grade from the SAME smoothed
+      # elevation the gain/loss totals use. Differentiating raw altitude over the
+      # few metres between points turns sub-metre noise into wild grades, and the
+      # convex Minetti/GAP/cycling-power models bias calories and grade-adjusted
+      # pace systematically high — worse the denser the sampling.
+      @smoothed_elev = Formulas.windowed_average(@points.map(&:elevation), @cum_dist, ELEVATION_SMOOTHING_RADIUS_M)
+      @smoothed_speed = Formulas.windowed_average(@seg_speed, cum_time, SPEED_SMOOTHING_RADIUS_S)
+
+      (1...n).each do |i|
+        e0 = @smoothed_elev[i - 1]
+        e1 = @smoothed_elev[i]
+        elev_delta = e0 && e1 ? e1 - e0 : 0.0
+        @grade[i] = @seg_dist[i].positive? ? elev_delta / @seg_dist[i] : 0.0
+      end
     end
 
     def moving?(index)
@@ -130,7 +150,20 @@ module Metrics
       hrs = @points.filter_map(&:heart_rate)
       return { avg: nil, max: nil } if hrs.empty?
 
-      { avg: (hrs.sum.to_f / hrs.size).round, max: hrs.max }
+      # Time-weight the average so it agrees with the (time-weighted) zone chart
+      # and is not biased by uneven sampling (e.g. smart recording, paused GPS).
+      # Fall back to a plain point mean when no usable per-segment timing exists.
+      weighted = 0.0
+      seconds = 0.0
+      (1...@points.size).each do |i|
+        hr = @points[i].heart_rate
+        next unless hr && @seg_time[i].positive?
+
+        weighted += hr * @seg_time[i]
+        seconds += @seg_time[i]
+      end
+      avg = seconds.positive? ? (weighted / seconds).round : (hrs.sum.to_f / hrs.size).round
+      { avg: avg, max: hrs.max }
     end
 
     # Seconds spent in each of the 5 HR zones (nil when the activity has no HR).
@@ -142,7 +175,10 @@ module Metrics
         hr = @points[i].heart_rate
         next unless hr && @seg_time[i].positive?
 
-        buckets[@zones.zone_for(hr) || 0] += @seg_time[i]
+        # Heart rates below the Z1 floor (warm-up drift, sensor dropouts) are not
+        # zone-1 effort — exclude them rather than inflating Z1 and TRIMP.
+        zone = @zones.zone_for(hr)
+        buckets[zone] += @seg_time[i] if zone
       end
       buckets.map(&:round)
     end
@@ -223,7 +259,6 @@ module Metrics
     def build_splits(unit_m)
       results = []
       bucket = new_bucket
-      prev_elev = @smoothed_elev.first
 
       (1...@points.size).each do |i|
         time_per_m = @seg_dist[i].positive? ? @seg_time[i] / @seg_dist[i] : 0.0
@@ -243,12 +278,6 @@ module Metrics
         bucket[:dist] += remaining
         bucket[:time] += remaining * time_per_m
         bucket[:flat] += remaining * grade_adj
-        elev = @smoothed_elev[i]
-        if elev && prev_elev
-          bucket[:gain] += (elev - prev_elev) if elev > prev_elev
-          bucket[:loss] += (prev_elev - elev) if elev < prev_elev
-        end
-        prev_elev = elev || prev_elev
         if (hr = @points[i].heart_rate)
           bucket[:hr_sum] += hr
           bucket[:hr_n] += 1
@@ -256,8 +285,51 @@ module Metrics
       end
 
       results << finalize_split(results.size + 1, bucket, unit_m) if bucket[:dist] > unit_m * 0.05
+      apply_split_elevation!(results, unit_m)
       mark_fastest(results, unit_m)
       results
+    end
+
+    # Fill in each split's elevation gain/loss with ONE continuous deadband pass
+    # over the whole smoothed series — the SAME reference, threshold, and committed
+    # increments the activity total uses (Formulas.elevation_gain_loss) — bucketing
+    # every committed change into the split that holds the point where it crosses
+    # the threshold. Because this is that single pass, only attributed per split,
+    # the per-split gains and losses sum EXACTLY to the activity total. Computing
+    # each split independently instead reset the reference at every boundary and
+    # silently dropped up to ELEVATION_THRESHOLD_M of in-progress climb per split,
+    # so the splits summed short of the total.
+    def apply_split_elevation!(results, unit_m)
+      return if results.empty?
+
+      gains = Array.new(results.size, 0.0)
+      losses = Array.new(results.size, 0.0)
+      reference = nil
+
+      @smoothed_elev.each_with_index do |elev, i|
+        next if elev.nil?
+
+        if reference.nil?
+          reference = elev
+          next
+        end
+
+        delta = elev - reference
+        next if delta.abs < ELEVATION_THRESHOLD_M
+
+        split = [ (@cum_dist[i] / unit_m).floor, results.size - 1 ].min
+        if delta.positive?
+          gains[split] += delta
+        else
+          losses[split] += -delta
+        end
+        reference = elev
+      end
+
+      results.each_with_index do |split, k|
+        split["elevation_gain_m"] = gains[k].round(1)
+        split["elevation_loss_m"] = losses[k].round(1)
+      end
     end
 
     # Flag the fastest full-length split so the UI can highlight it.
@@ -267,7 +339,7 @@ module Metrics
     end
 
     def new_bucket
-      { dist: 0.0, time: 0.0, gain: 0.0, loss: 0.0, flat: 0.0, hr_sum: 0, hr_n: 0 }
+      { dist: 0.0, time: 0.0, flat: 0.0, hr_sum: 0, hr_n: 0 }
     end
 
     def finalize_split(index, bucket, unit_m)
@@ -278,9 +350,11 @@ module Metrics
         "distance_m" => bucket[:dist].round(1),
         "moving_time_s" => bucket[:time].round,
         "pace_s_per_unit" => pace,
-        "gap_s_per_unit" => gap,
-        "elevation_gain_m" => bucket[:gain].round(1),
-        "elevation_loss_m" => bucket[:loss].round(1),
+        # elevation_gain_m / elevation_loss_m are filled by apply_split_elevation!,
+        # in one continuous deadband pass so the per-split totals reconcile with the
+        # activity total rather than each split resetting the reference.
+        "elevation_gain_m" => 0.0,
+        "elevation_loss_m" => 0.0,
         "avg_heart_rate" => bucket[:hr_n].positive? ? (bucket[:hr_sum].to_f / bucket[:hr_n]).round : nil
       }
     end

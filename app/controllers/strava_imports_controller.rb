@@ -1,4 +1,8 @@
 class StravaImportsController < ApplicationController
+  # Every action reads/writes current_user.strava_imports (association-scoped),
+  # so there's no cross-user record to authorize (audit D-1).
+  before_action :skip_authorization
+
   def new
     if (running = current_running_import)
       redirect_to running, notice: "An import is already in progress." and return

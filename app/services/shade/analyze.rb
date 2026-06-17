@@ -21,6 +21,11 @@ module Shade
 
       payload = (@client || Shade.client).render(gpx, filename: filename)
       Success(persist(payload))
+    rescue Shade::Client::RateLimitedError, Shade::Client::ServerError, Shade::Client::TimeoutError
+      # Transient upstream problems — let them propagate so ShadeAnalysisJob can
+      # back off and retry. The analysis row is left untouched (still pending), so
+      # the activity page keeps showing "analyzing" until a retry resolves it.
+      raise
     rescue Shade::Client::UnprocessableError => e
       failure(:unprocessable, e.message)
     rescue Shade::Client::AuthError => e
@@ -54,7 +59,29 @@ module Shade
         sun_percent: total.zero? ? nil : (counts["sun"].to_i * 100.0 / total).round(1),
         error_message: nil
       )
+      # Persist the terrain horizon grid (gzipped) for the animated shadow
+      # overlay. Best effort — the analysis is still useful without it.
+      store_shadow_grid(payload["shadow_grid"])
+
+      # Derive time-weighted sun/shade exposure from the route + stream. Best
+      # effort: if the stream isn't available the analysis still succeeds, just
+      # without second totals.
+      Shade::RecordExposure.call(@activity)
       shade_analysis
+    end
+
+    # Stores shady.run's `shadow_grid` (terrain horizons) as a gzipped JSON
+    # attachment so the browser can animate the terrain shadow across the day.
+    def store_shadow_grid(grid)
+      return if grid.blank?
+
+      gz = ActiveSupport::Gzip.compress(JSON.generate(grid))
+      shade_analysis.shadow_grid.attach(
+        io: StringIO.new(gz),
+        filename: "shadow_grid_#{@activity.id}.json.gz",
+        content_type: "application/json",
+        identify: false
+      )
     end
 
     def skip(reason)

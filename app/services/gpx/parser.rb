@@ -9,6 +9,12 @@ module Gpx
   #   Gpx::Parser.call(io_or_string) #=> Success(ParsedTrack) | Failure(reason)
   class Parser < ApplicationService
     MAX_BYTES = 25 * 1024 * 1024 # 25 MB
+    # Hard ceiling on track points. A 25 MB file of minimal <trkpt> tags can carry
+    # ~800k points; computing metrics + best efforts over the full-resolution
+    # array is O(n) and synchronous, so cap it to bound worst-case worker CPU
+    # (audit MEDIUM-4). 500k points is ~139h at 1 Hz — far beyond any real
+    # activity, so this only rejects pathological/adversarial files.
+    MAX_POINTS = 500_000
 
     def initialize(io_or_string, filename: nil)
       @raw = io_or_string.respond_to?(:read) ? io_or_string.read : io_or_string.to_s
@@ -23,6 +29,7 @@ module Gpx
       # enable NOENT, so external entities are not resolved.
       doc = Nokogiri::XML(@raw) { |config| config.nonet }
       return Failure(:invalid_xml) if doc.root.nil?
+      return Failure(:too_many_points) if doc.xpath("count(//*[local-name()='trkpt'])") > MAX_POINTS
 
       points = extract_points(doc)
       return Failure(:no_track_points) if points.empty?

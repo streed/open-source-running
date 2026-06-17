@@ -17,7 +17,11 @@
       <p class="section-title"><%= title %></p>
       <span data-chart-target="readout" class="tnum text-xs faint"></span>
     </div>
+    <% present = series.compact %>
     <div class="relative" data-chart-target="plot">
+      <%# y-axis scale: the metric's range, run through the same unit-aware formatter as the hover readout. %>
+      <span class="pointer-events-none absolute left-1 top-1 z-10 rounded px-1 py-0.5 text-[10px] leading-none faint tnum" style="background: var(--surface)"><%= formatter.call(present.max) %></span>
+      <span class="pointer-events-none absolute bottom-1 left-1 z-10 rounded px-1 py-0.5 text-[10px] leading-none faint tnum" style="background: var(--surface)"><%= formatter.call(present.min) %></span>
       <%= svg_area_chart(series, x_values: x, stroke: stroke, fill: fill) %>
       <div data-chart-target="crosshair" class="pointer-events-none absolute inset-y-0 hidden w-px" style="background: var(--border-strong)"></div>
       <div data-chart-target="dot"

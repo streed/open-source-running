@@ -4,7 +4,7 @@
       <span class="chip"><%= ActivityType.for(activity.activity_type).label %></span>
       <p class="truncate font-semibold" style="color: var(--text)"><%= activity.display_title %></p>
     </div>
-    <p class="mt-1 text-xs faint"><%= activity.started_at ? l(activity.started_at.to_date) : "—" %></p>
+    <p class="mt-1 text-xs faint"><%= activity.started_at ? l(activity.started_at_local.to_date) : "—" %></p>
   </div>
   <div class="tnum flex shrink-0 items-center gap-5 text-sm muted">
     <span class="font-semibold" style="color: var(--text)"><%= format_distance(activity.distance_meters) %></span>

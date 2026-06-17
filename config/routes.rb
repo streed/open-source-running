@@ -5,17 +5,44 @@ Rails.application.routes.draw do
   devise_for :users, controllers: { registrations: "users/registrations" }
 
   resources :activities do
-    member { post :reprocess }
+    member do
+      post :reprocess
+      get :shadow_grid # terrain grid JSON for the animated shadow overlay
+    end
     resource :share, only: %i[create destroy], controller: "activity_shares"
   end
 
   # Public read-only share link (unguessable token; no auth).
   get "shared/:token", to: "shared_activities#show", as: :shared_activity
   resource :profile, only: %i[edit update]
+  # Post-signup onboarding: new accounts must provide weight + heart rates here
+  # before the rest of the app unlocks (see ApplicationController#require_onboarding).
+  resource :onboarding, only: %i[show update], controller: "onboarding"
   get "dashboard", to: "dashboard#show"
+
+  # Admin area — instance settings, user management, and system status. Every
+  # action is admin-gated by Admin::BaseController.
+  namespace :admin do
+    root to: "dashboard#show"
+    resource :settings, only: %i[edit update]
+    resource :email, only: %i[edit update], controller: "email"
+    resource :shade, only: %i[edit update], controller: "shade"
+    resource :integrations, only: %i[edit update]
+    resources :users, only: %i[index destroy] do
+      member do
+        patch :promote
+        patch :demote
+        patch :confirm
+        patch :unlock
+      end
+    end
+  end
 
   # Personal route heatmap — all of the signed-in user's tracks on one map.
   get "heatmap", to: "heatmap#show"
+
+  # Map of every activity's start point — clickable pins linking to each activity.
+  get "map", to: "map#show"
 
   # Connected providers (Garmin/Suunto) + Strava bulk-export import.
   get "integrations", to: "integrations/connections#index", as: :integrations

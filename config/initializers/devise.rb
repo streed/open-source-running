@@ -24,7 +24,10 @@ Devise.setup do |config|
   # Configure the e-mail address which will be shown in Devise::Mailer,
   # note that it will be overwritten if you use your own mailer class
   # with default "from" parameter.
-  config.mailer_sender = ENV.fetch("MAIL_FROM", "no-reply@localhost")
+  # Callable so it resolves at send time (ENV → DB Setting via AppConfig); Devise
+  # calls it when the sender responds to #call. Keeps Devise mail in step with the
+  # From address configured from the admin dashboard.
+  config.mailer_sender = ->(*) { AppConfig.mail_from }
 
   # Configure the class responsible to send e-mails.
   # config.mailer = 'Devise::Mailer'
@@ -90,7 +93,10 @@ Devise.setup do |config|
   # It will change confirmation, password recovery and other workflows
   # to behave the same regardless if the e-mail provided was right or wrong.
   # Does not affect registerable.
-  # config.paranoid = true
+  # Enabled to blunt account enumeration via the password-reset, confirmation,
+  # and unlock flows (audit LOW-3): responses no longer reveal whether an address
+  # is registered.
+  config.paranoid = true
 
   # By default Devise will store the user in session. You can skip storage for
   # particular strategies by setting this option.
@@ -191,7 +197,11 @@ Devise.setup do |config|
   # ==> Configuration for :timeoutable
   # The time you want to timeout the user session without activity. After this
   # time the user will be asked for credentials again. Default is 30 minutes.
-  # config.timeout_in = 30.minutes
+  # Sessions idle for this long must re-authenticate, so a leaked/forgotten
+  # session can't live forever (audit LOW-2). Users who chose "remember me" are
+  # transparently re-signed-in by the remember cookie, so this only bites stale,
+  # un-remembered sessions. Configurable for operators who want it tighter/looser.
+  config.timeout_in = (ENV["SESSION_TIMEOUT_MINUTES"].presence&.to_i&.minutes) || 24.hours
 
   # ==> Configuration for :lockable
   # Defines which strategy will be used to lock an account.

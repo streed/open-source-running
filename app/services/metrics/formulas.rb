@@ -21,18 +21,45 @@ module Metrics
       2 * EARTH_RADIUS_M * Math.asin([ Math.sqrt(a), 1.0 ].min)
     end
 
-    # Centered moving-average smoother used to tame GPS/elevation noise.
-    # Returns an array the same length as the input.
-    def moving_average(values, window: 5)
-      return values if window <= 1 || values.size < 2
+    # Centered moving-average smoother whose window is defined by a POSITION axis
+    # (cumulative distance or time) and a ± `radius` in those units, NOT a fixed
+    # number of points. This keeps the de-noising strength physically consistent
+    # regardless of the recording rate — a 1 Hz track and a sparse "smart
+    # recording" of the same route get the same metres/seconds of smoothing.
+    #
+    # `positions` must be monotonic non-decreasing and parallel to `values`. nil
+    # values are skipped; a point whose window holds no real value keeps its own.
+    # Linear time via a forward-only sliding window.
+    def windowed_average(values, positions, radius)
+      n = values.size
+      return values.dup if n < 2 || radius <= 0
 
-      half = window / 2
-      values.each_index.map do |i|
-        lo = [ 0, i - half ].max
-        hi = [ values.size - 1, i + half ].min
-        slice = values[lo..hi].compact
-        slice.empty? ? values[i] : (slice.sum.to_f / slice.size)
+      result = Array.new(n)
+      lo = 0
+      hi = 0
+      sum = 0.0
+      count = 0
+
+      n.times do |i|
+        center = positions[i]
+        while hi < n && positions[hi] <= center + radius
+          if values[hi]
+            sum += values[hi]
+            count += 1
+          end
+          hi += 1
+        end
+        while positions[lo] < center - radius
+          if values[lo]
+            sum -= values[lo]
+            count -= 1
+          end
+          lo += 1
+        end
+        result[i] = count.positive? ? sum / count : values[i]
       end
+
+      result
     end
 
     # Accumulate elevation gain/loss from (ideally smoothed) elevations, only
@@ -71,27 +98,6 @@ module Metrics
     # convert real distance into flat-equivalent distance for GAP.
     def grade_adjustment(gradient)
       minetti_cost(gradient) / MINETTI_FLAT_COST
-    end
-
-    # ACSM running VO2 (ml/kg/min) for a speed (m/s) and gradient. Inclines add
-    # cost; declines are not credited (the model clamps grade at 0).
-    def acsm_vo2(speed_mps, gradient)
-      v_m_per_min = speed_mps * 60.0
-      grade = [ gradient, 0.0 ].max
-      3.5 + (0.2 * v_m_per_min) + (0.9 * v_m_per_min * grade)
-    end
-
-    # ~5 kcal are burned per liter of oxygen consumed.
-    KCAL_PER_LITER_O2 = 5.0
-
-    # Energy expenditure for a single segment, in kcal. Requires body weight;
-    # returns 0 when weight is unknown so the total can be hidden by the caller.
-    def segment_kcal(speed_mps, gradient, weight_kg, seconds)
-      return 0.0 if weight_kg.to_f <= 0 || seconds.to_f <= 0
-
-      vo2 = acsm_vo2(speed_mps, gradient) # ml/kg/min
-      liters = (vo2 / 1000.0) * weight_kg * (seconds / 60.0)
-      liters * KCAL_PER_LITER_O2
     end
 
     J_PER_KCAL = 4184.0

@@ -41,4 +41,14 @@ RSpec.describe Activities::CreateFromImport do
     expect(result).to be_failure
     expect(result.failure).to eq(:no_track_points)
   end
+
+  # audit hardening: untrusted import title/description are length-capped so a
+  # hostile file can't store an unbounded blob.
+  it "truncates an over-long imported title" do
+    result = described_class.call(
+      user: user, data: gpx, format: :gpx, provider: "strava", external_id: "777",
+      title: "x" * 1000
+    )
+    expect(result.value!.title.length).to be <= Activities::CreateFromImport::MAX_TITLE_LENGTH
+  end
 end

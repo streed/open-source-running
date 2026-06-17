@@ -5,15 +5,12 @@
 class SetupController < ApplicationController
   skip_before_action :authenticate_user!
   skip_before_action :require_setup, raise: false
+  skip_before_action :require_onboarding, raise: false
 
   before_action :ensure_pending
-
-  # Access modes map to the (multi_user, registration_enabled) pair.
-  ACCESS_MODES = {
-    "solo" => { multi_user: false, registration_enabled: true },
-    "open" => { multi_user: true, registration_enabled: true },
-    "closed" => { multi_user: true, registration_enabled: false }
-  }.freeze
+  # First-run bootstrap before any admin exists — no Pundit context to authorize
+  # against (audit D-1).
+  before_action :skip_authorization
 
   def show
     @setting = Setting.instance || Setting.new
@@ -31,6 +28,10 @@ class SetupController < ApplicationController
     completed = persist!
 
     if completed
+      # The founding admin is a new sign-up too: we deliberately don't stamp
+      # onboarded_at here, so the onboarding gate routes them through the
+      # weight/HR step before the dashboard, like every other new account. (Only
+      # accounts that pre-date the feature were grandfathered, by the migration.)
       sign_in(@user)
       redirect_to after_sign_in_path_for(@user),
         notice: "Welcome to #{AppConfig.name}! Your instance is ready."
@@ -47,7 +48,7 @@ class SetupController < ApplicationController
       # create a "first" admin.
       raise ActiveRecord::Rollback if AppConfig.setup_completed?
 
-      apply_settings!
+      raise ActiveRecord::Rollback if apply_settings.failure?
       @user.save!
       @setting.update!(setup_completed_at: Time.current)
     end
@@ -57,29 +58,10 @@ class SetupController < ApplicationController
     false
   end
 
-  # Writes only the fields the operator is allowed to set — anything pinned via
-  # ENV is left to AppConfig and never overridden here.
-  def apply_settings!
-    @setting.singleton_guard = true
-    @setting.app_name = settings_params[:app_name].presence unless AppConfig.env_locked?(:app_name)
-    @setting.app_tagline = settings_params[:app_tagline].presence unless AppConfig.env_locked?(:app_tagline)
-
-    apply_access_mode!
-
-    if AppConfig.email_enabled? && !AppConfig.env_locked?(:require_email_confirmation)
-      @setting.require_email_confirmation =
-        ActiveModel::Type::Boolean.new.cast(settings_params[:require_email_confirmation])
-    end
-
-    @setting.save!
-  end
-
-  def apply_access_mode!
-    mode = ACCESS_MODES[params[:access_mode]]
-    return unless mode
-
-    @setting.multi_user = mode[:multi_user] unless AppConfig.env_locked?(:multi_user)
-    @setting.registration_enabled = mode[:registration_enabled] unless AppConfig.env_locked?(:registration_enabled)
+  # Writes the operator-tweakable settings, leaving anything ENV-pinned to
+  # AppConfig (shared with the admin settings page via Settings::Apply).
+  def apply_settings
+    Settings::Apply.call(setting: @setting, attributes: settings_params, access_mode: params[:access_mode])
   end
 
   def ensure_pending

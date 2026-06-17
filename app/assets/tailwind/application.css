@@ -1,35 +1,13 @@
 @import "tailwindcss";
 
-/* Class-based dark mode: toggled by adding `.dark` to <html>. */
-@custom-variant dark (&:where(.dark, .dark *));
+/* Don't scan the committed SimpleCov report — it embeds old source as text
+   and would emit phantom utilities (e.g. stale `dark:` classes) into the build. */
+@source not "../../../coverage";
 
 /* ───────────────────────── Design tokens ─────────────────────────
-   Semantic colors resolve through CSS variables so light/dark is a single
-   flip. Brand = sun (amber) × shade (sky). Numbers use tabular figures. */
+   Dark-only theme. Semantic colors resolve through CSS variables.
+   Brand = sun (amber) × shade (sky). Numbers use tabular figures. */
 :root {
-  --bg: #f6f7f9;
-  --bg-tint: transparent;
-  --surface: #ffffff;
-  --surface-2: #f1f3f6;
-  --surface-inset: #f6f7f9;
-  --border: #e7e9ee;
-  --border-strong: #d6dae1;
-  --text: #0e1729;
-  --text-muted: #56607a;
-  --text-faint: #8a93a6;
-  --brand-sun: #f59e0b;
-  --brand-sun-2: #fbbf24;
-  --brand-shade: #0ea5e9;
-  --accent: #e8730b;
-  --accent-hover: #cf6309;
-  --on-accent: #ffffff;
-  --ring: rgba(232, 115, 11, 0.30);
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.12);
-  color-scheme: light;
-}
-
-.dark {
   --bg: #080d18;
   --bg-tint: radial-gradient(900px 480px at 78% -8%, rgba(245, 158, 11, 0.10), transparent 60%),
              radial-gradient(820px 520px at 8% 4%, rgba(14, 165, 233, 0.10), transparent 55%);
@@ -42,6 +20,7 @@
   --text-muted: #9aa6bd;
   --text-faint: #66728c;
   --brand-sun: #fbbf24;
+  --brand-sun-2: #fbbf24;
   --brand-shade: #38bdf8;
   --accent: #f59e0b;
   --accent-hover: #fbbf24;

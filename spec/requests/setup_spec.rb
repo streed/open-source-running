@@ -37,6 +37,22 @@ RSpec.describe "First-run setup", type: :request do
       expect(response).to redirect_to("/")
     end
 
+    it "routes the new admin through onboarding before the dashboard" do
+      post setup_path, params: {
+        access_mode: "solo",
+        user: {
+          name: "Admin", email: "admin@example.com",
+          password: "password123", password_confirmation: "password123", time_zone: "UTC"
+        }
+      }
+
+      # The founding admin is a new account, so they aren't grandfathered: the
+      # gate holds them on the onboarding step until they give us weight + HR.
+      expect(User.last).not_to be_onboarded
+      get root_path
+      expect(response).to redirect_to(onboarding_path)
+    end
+
     it "re-renders without completing setup when the account is invalid" do
       expect {
         post setup_path, params: {

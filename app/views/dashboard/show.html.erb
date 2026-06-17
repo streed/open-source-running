@@ -27,7 +27,54 @@
         <p class="section-title">Last 12 weeks</p>
         <span class="text-xs faint"><%= split_unit_label %> / week</span>
       </div>
-      <%= svg_bar_chart(weekly.map { |w| imperial? ? w[:distance_meters] / 1609.344 : w[:distance_meters] / 1000.0 }, color: "var(--accent)") %>
+      <%= svg_bar_chart(
+            weekly.map { |w| imperial? ? w[:distance_meters] / 1609.344 : w[:distance_meters] / 1000.0 },
+            color: "var(--accent)",
+            labels: weekly.map { |w| "Week of #{w[:week].strftime('%b %-d')} · #{format_distance(w[:distance_meters])}" }
+          ) %>
+    </div>
+  <% end %>
+
+  <% shade = @stats.shade_totals %>
+  <% if shade.any? %>
+    <div class="card card-pad">
+      <div class="mb-4 flex items-center justify-between">
+        <p class="section-title">Sun vs shade</p>
+        <div class="text-right leading-none">
+          <span class="metric-value" style="color: var(--brand-shade)"><%= shade.shade_percent.round %>%</span>
+          <span class="text-xs faint"> in shade</span>
+        </div>
+      </div>
+
+      <div class="flex h-3 w-full overflow-hidden rounded-full" style="background: var(--surface-2)">
+        <% if shade.sun_percent.positive? %>
+          <div style="width: <%= shade.sun_percent %>%; background-color: <%= ShadeAnalysis::COLORS['sun'] %>" title="Sun <%= shade.sun_percent %>%"></div>
+        <% end %>
+        <% if shade.shade_percent.positive? %>
+          <div style="width: <%= shade.shade_percent %>%; background-color: var(--brand-shade)" title="Shade <%= shade.shade_percent %>%"></div>
+        <% end %>
+      </div>
+
+      <div class="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+        <span class="muted">Sun <span class="ml-1 tnum" style="color: var(--text)"><%= format_duration(shade.sun_seconds) %></span></span>
+        <span class="muted">Shade <span class="ml-1 tnum" style="color: var(--text)"><%= format_duration(shade.shade_seconds) %></span></span>
+      </div>
+
+      <%# Heat-training timing: which hours of the day carry the most sun. %>
+      <% by_hour = @stats.shade_by_hour %>
+      <% if by_hour.any?(&:any?) %>
+        <div class="mt-5">
+          <p class="text-xs faint mb-2">Sun exposure by time of day (minutes)</p>
+          <%= svg_bar_chart(
+                by_hour.map { |h| (h.sun_seconds / 60.0).round },
+                color: ShadeAnalysis::COLORS["sun"],
+                labels: (0..23).map { |hr| "#{hr}:00 · #{format_duration(by_hour[hr].sun_seconds)} sun · #{format_duration(by_hour[hr].shade_seconds)} shade" }
+              ) %>
+          <div class="mt-1 flex justify-between text-xs faint">
+            <span>12am</span><span>6am</span><span>noon</span><span>6pm</span><span>11pm</span>
+          </div>
+        </div>
+      <% end %>
     </div>
   <% end %>
 

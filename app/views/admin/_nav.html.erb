@@ -1,0 +1,10 @@
+<div class="flex flex-wrap items-center gap-1">
+  <% [ [ "Overview", admin_root_path, "dashboard" ],
+       [ "Settings", edit_admin_settings_path, "settings" ],
+       [ "Email", edit_admin_email_path, "email" ],
+       [ "Shade", edit_admin_shade_path, "shade" ],
+       [ "Integrations", edit_admin_integrations_path, "integrations" ],
+       [ "Users", admin_users_path, "users" ] ].each do |label, path, ctrl| %>
+    <%= link_to label, path, class: "nav-link", aria: { current: (controller_name == ctrl ? "page" : nil) } %>
+  <% end %>
+</div>

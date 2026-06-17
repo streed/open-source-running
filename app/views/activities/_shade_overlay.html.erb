@@ -1,0 +1,21 @@
+<%# Animated terrain-shadow overlay: the route colored by shade, over a raster of
+    where terrain shadow falls, with a day scrubber that sweeps the sun (opening
+    at the run's own time). Locals: activity, geojson, hidden_geojson. %>
+<%= content_tag :div, class: "card overflow-hidden", data: shade_overlay_data_attributes(activity, geojson, stream: local_assigns[:stream], hidden_geojson: local_assigns[:hidden_geojson]) do %>
+  <div class="h-80 w-full" data-shade-overlay-target="map"></div>
+  <div class="flex items-center gap-3 border-t px-3 py-2 text-sm" style="border-color: var(--surface-2)">
+    <button type="button"
+            class="shrink-0 rounded-md px-3 py-1 font-medium"
+            style="background: var(--surface-2); color: var(--text)"
+            data-shade-overlay-target="toggle"
+            data-action="shade-overlay#toggle">Play</button>
+    <input type="range" min="0" max="1000" value="0"
+           class="grow"
+           style="accent-color: var(--accent)"
+           aria-label="Time of day"
+           data-shade-overlay-target="scrubber"
+           data-action="input->shade-overlay#scrub">
+    <span class="tnum shrink-0 faint" data-shade-overlay-target="clock">—</span>
+  </div>
+  <p class="px-3 pb-2 text-xs faint">Drag to move the sun across the day — shaded areas are terrain shadow. Tree cover and buildings aren't drawn in the overlay.</p>
+<% end %>

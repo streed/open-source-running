@@ -1,0 +1,45 @@
+<% content_for :title, page_title("Welcome") %>
+<div class="mx-auto max-w-lg py-8">
+  <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text)">
+    Welcome<%= ", #{current_user.display_name}" if current_user.name.present? %> — a few details first
+  </h1>
+  <p class="mt-1 text-sm muted">
+    <%= app_name %> uses these to estimate calories and build your heart-rate zones and
+    effort scores. You can fine-tune them anytime in Settings.
+  </p>
+
+  <% if @user.errors.any? %>
+    <div class="mt-6 rounded-xl border px-4 py-3 text-sm <%= flash_classes('alert') %>">
+      <ul class="list-disc space-y-1 pl-4">
+        <% @user.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <%= form_with model: @user, url: onboarding_path, method: :patch, class: "mt-6 space-y-6" do |f| %>
+    <section class="card card-pad space-y-4">
+      <div>
+        <%= f.label :weight_kg, "Weight (kg)", class: "mb-1 block text-sm font-medium muted" %>
+        <%= f.number_field :weight_kg, step: 0.1, min: 1, autofocus: true, inputmode: "decimal", class: field_classes %>
+        <p class="mt-1 text-xs faint">Used to estimate the calories you burn.</p>
+      </div>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+          <%= f.label :max_heart_rate, "Max heart rate (bpm)", class: "mb-1 block text-sm font-medium muted" %>
+          <%= f.number_field :max_heart_rate, min: 1, inputmode: "numeric", class: field_classes %>
+          <p class="mt-1 text-xs faint">Roughly 220 minus your age if you're not sure.</p>
+        </div>
+        <div>
+          <%= f.label :resting_heart_rate, "Resting heart rate (bpm)", class: "mb-1 block text-sm font-medium muted" %>
+          <%= f.number_field :resting_heart_rate, min: 1, inputmode: "numeric", class: field_classes %>
+          <p class="mt-1 text-xs faint">Your pulse at rest, e.g. first thing in the morning.</p>
+        </div>
+      </div>
+    </section>
+
+    <%= f.submit "Continue", class: "btn btn-primary w-full" %>
+  <% end %>
+</div>

@@ -1,4 +1,5 @@
-<% splits = @activity.splits[split_unit_key] %>
+<% splits = local_assigns.fetch(:splits) { @activity.splits[split_unit_key] } %>
+<% hide_hr = local_assigns.fetch(:hide_heart_rate, false) %>
 <% if splits.present? %>
   <% type = ActivityType.for(@activity.activity_type) %>
   <% min_pace = splits.map { |s| s["pace_s_per_unit"].to_i }.reject(&:zero?).min.to_f %>
@@ -13,8 +14,8 @@
           <th><%= split_unit_label %></th>
           <th>Pace</th>
           <% if type.applies_gap? %><th class="hidden sm:table-cell">GAP</th><% end %>
-          <th class="hidden md:table-cell">Elev</th>
-          <th class="hidden sm:table-cell">HR</th>
+          <th class="hidden md:table-cell">Elev (<%= elevation_unit %>)</th>
+          <% unless hide_hr %><th class="hidden sm:table-cell">HR</th><% end %>
         </tr>
       </thead>
       <tbody>
@@ -36,10 +37,10 @@
               <td class="tnum muted hidden sm:table-cell"><%= s["gap_s_per_unit"] ? format_split_pace(s["gap_s_per_unit"]) : "—" %></td>
             <% end %>
             <td class="tnum muted hidden md:table-cell">
-              <span style="color: var(--brand-sun)">↑ <%= s["elevation_gain_m"].to_i %></span>
-              <span class="faint">↓ <%= s["elevation_loss_m"].to_i %></span>
+              <span style="color: var(--brand-sun)">↑ <%= elevation_value(s["elevation_gain_m"]) %></span>
+              <span class="faint">↓ <%= elevation_value(s["elevation_loss_m"]) %></span>
             </td>
-            <td class="tnum muted hidden sm:table-cell"><%= s["avg_heart_rate"] || "—" %></td>
+            <% unless hide_hr %><td class="tnum muted hidden sm:table-cell"><%= s["avg_heart_rate"] || "—" %></td><% end %>
           </tr>
         <% end %>
       </tbody>

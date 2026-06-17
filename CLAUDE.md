@@ -31,9 +31,13 @@ There is **no Stripe / billing** anywhere — do not add it.
   charts/map.
 - `ShadeAnalysis` — per-class shade counts + route GeoJSON from shady.run.
 - `User` — Devise + profile (units, weight, HR, time zone); `admin` boolean.
-- `Setting` — single-row store for branding + access policy set by the first-run
-  setup wizard. Only values an operator might tweak from the UI live here;
-  secrets/infra stay in ENV. Read through `AppConfig`, never directly.
+- `Setting` — single-row store for branding, access policy, and (optionally)
+  email, Garmin/Suunto OAuth, and shade-analysis credentials, set by the first-run
+  wizard or the admin dashboard. Operator-tweakable values live here; secrets
+  (SMTP/Resend keys, OAuth client secrets, Suunto subscription key, shade API key)
+  are `encrypts`-ed at rest like provider tokens. Pure infra (DB, Redis, S3) stays
+  in ENV. ENV always takes precedence over the stored value. Read through
+  `AppConfig`, never directly.
 
 ## Architecture rules
 
@@ -55,9 +59,12 @@ There is **no Stripe / billing** anywhere — do not add it.
    (`ParseActivityJob`, `ShadeAnalysisJob`).
 7. **Authorization is Pundit** — controllers `authorize` records and
    `policy_scope` collections. Users only ever see their own activities.
-8. **The shade integration is optional** — gated by `Shade.enabled?`
-   (`SHADE_ENABLED` + `SHADE_API_KEY`). It must degrade gracefully (analyses are
-   "skipped"), and the API key is server-side only.
+8. **The shade integration is optional** — gated by `Shade.enabled?`, which
+   resolves through `AppConfig` (ENV → admin dashboard `Setting` → default): on
+   only when the toggle is set AND an API key resolves. Configurable from the
+   admin dashboard (key stored encrypted) or pinned via `SHADE_ENABLED` +
+   `SHADE_API_KEY` (ENV wins, renders read-only). It must degrade gracefully
+   (analyses are "skipped"), and the API key is server-side only.
 9. **Activity imports normalize to GPX.** Garmin/Suunto (OAuth + webhooks) and
    the Strava bulk-export importer all funnel through
    `Activities::CreateFromImport`, which parses any supported format
@@ -81,17 +88,29 @@ There is **no Stripe / billing** anywhere — do not add it.
 ## Configuration
 
 All instance config is environment-driven (see `.env.example` and
-`config/initializers/{app_config,shade,map}.rb`), surfaced through `AppConfig`
+`config/initializers/map.rb`), surfaced through `AppConfig`
 and `Rails.application.config.x`. The same codebase serves the hosted instance
 and self-hosters; never branch on a hosted-vs-self-hosted flag — branch on the
 specific capability (multi-user, registration, shade enabled, email enabled).
 
 - **Branding + access policy** (name, tagline, multi-user, registration, email
   confirmation) resolve through `AppConfig` with precedence **explicit ENV → DB
-  `Setting` (set in the first-run wizard) → hardcoded default**. Env-pinned values
-  are `env_locked?` and shown read-only in the wizard.
-- **Email** is gated by `AppConfig.email_enabled?` (SMTP or Resend configured, or
-  `EMAIL_ENABLED`). When off, accounts auto-confirm and no mail is sent.
+  `Setting` (set in the first-run wizard or admin dashboard) → hardcoded default**.
+  Env-pinned values are `env_locked?` and shown read-only in the wizard/dashboard.
+- **Email, Garmin/Suunto OAuth, and shade analysis** resolve through `AppConfig`
+  with the same ENV → DB → default precedence and can be set from the admin
+  dashboard (secrets stored encrypted). They are applied at runtime, not boot:
+  `RuntimeDeliverySettings` (a mailer interceptor) picks the mail backend per
+  message, OmniAuth resolves OAuth credentials per request via a `setup:` phase,
+  and `Shade.enabled?`/`Shade.client` read `AppConfig` per call — so dashboard
+  changes take effect without a restart. ENV still wins; an ENV-pinned section is
+  read-only in the UI.
+- **Shade analysis** is gated by `AppConfig.shade_enabled?` (`SHADE_ENABLED` +
+  `SHADE_API_KEY` via ENV, or the toggle + key set on the dashboard). `api_url`
+  (`SHADE_API_URL`) and `timeout` (`SHADE_TIMEOUT_SECONDS`) stay pure-ENV infra.
+- **Email** is gated by `AppConfig.email_enabled?` (SMTP or Resend configured via
+  ENV or DB, or `EMAIL_ENABLED`). When off, accounts auto-confirm and no mail is
+  sent.
 - **Storage** is env-driven (`STORAGE_SERVICE`): `local` disk for single-node, or
   `s3` (MinIO/R2/S3, fully env-configured in `config/storage.yml`) for any
   multi-process deploy so web + worker share uploads. `aws-sdk-s3` is `require:

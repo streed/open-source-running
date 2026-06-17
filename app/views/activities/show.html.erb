@@ -14,7 +14,7 @@
         <% end %>
       </div>
       <h1 class="mt-2 text-2xl font-bold tracking-tight" style="color: var(--text)"><%= @activity.display_title %></h1>
-      <p class="mt-1 text-sm faint"><%= @activity.started_at ? l(@activity.started_at, format: :long) : "Date unknown" %></p>
+      <p class="mt-1 text-sm faint"><%= @activity.started_at ? l(@activity.started_at_local, format: :long) : "Date unknown" %></p>
     </div>
     <div class="flex items-center gap-2">
       <%= link_to "Edit", edit_activity_path(@activity), class: "btn btn-ghost px-3 py-2 text-sm" %>
@@ -24,7 +24,10 @@
     </div>
   </div>
 
-  <% unless @activity.processed? %>
+  <%# Show the progress card while parsing is underway OR while shadows are still
+      being (re)analyzed after parsing — so a reprocess's new shadows land on
+      their own instead of the page freezing on the stale result. %>
+  <% if !@activity.processed? || shade_in_flight?(@activity) %>
     <%= render "activities/processing_status" %>
   <% end %>
 
@@ -48,7 +51,7 @@
       tiles << ["Elev loss", format_elevation(@activity.elevation_loss_meters)] if @activity.elevation_loss_meters
       tiles << ["Min / max elev", "#{format_elevation(@activity.min_elevation_meters)} / #{format_elevation(@activity.max_elevation_meters)}"] if @activity.max_elevation_meters
       tiles << ["Avg grade", "#{@activity.average_grade}%"] if @activity.average_grade
-      tiles << ["VAM", "#{@activity.vam_meters_per_hour} m/h"] if @activity.vam_meters_per_hour
+      tiles << ["VAM", format_vam(@activity.vam_meters_per_hour)] if @activity.vam_meters_per_hour
       tiles << ["Avg HR", "#{@activity.average_heart_rate} bpm"] if @activity.average_heart_rate
       tiles << ["Max HR", "#{@activity.max_heart_rate} bpm"] if @activity.max_heart_rate
       tiles << ["Avg cadence", "#{@activity.average_cadence} #{type.cadence_unit}"] if @activity.average_cadence && type.cadence_unit
@@ -67,7 +70,11 @@
     <% geojson = @shade&.route_geojson.presence || @stream&.line_geojson %>
     <% if geojson.present? %>
       <% hidden_geojson = @activity.user.mask_shared_routes? ? @stream&.hidden_segments_geojson(@activity.user.shared_route_mask_radius_meters) : nil %>
-      <div class="card overflow-hidden"><%= content_tag :div, "", class: "h-80 w-full", data: map_data_attributes(geojson, hidden_geojson: hidden_geojson) %></div>
+      <% if @shade&.shadow_overlay_ready? %>
+        <%= render "activities/shade_overlay", activity: @activity, geojson: geojson, stream: @stream, hidden_geojson: hidden_geojson %>
+      <% else %>
+        <div class="card overflow-hidden"><%= content_tag :div, "", class: "h-80 w-full", data: map_data_attributes(geojson, hidden_geojson: hidden_geojson) %></div>
+      <% end %>
       <% if hidden_geojson %>
         <p class="text-xs faint">The dashed red sections are hidden when you share this activity, to protect your start and end location. <%= link_to "Adjust", edit_profile_path, class: "underline" %>.</p>
       <% end %>
@@ -83,10 +90,10 @@
     <% if @stream %>
       <% cadence_unit = type.cadence_unit || "spm" %>
       <div class="grid gap-6 lg:grid-cols-2">
-        <%= render "activities/chart", title: "Elevation", series: @stream.series(:elevation_m), x: @stream.series(:distance_m),
+        <%= render "activities/chart", title: "Elevation (#{elevation_unit})", series: @stream.series(:elevation_m), x: @stream.series(:distance_m),
               stroke: "#22c55e", fill: "rgba(34,197,94,0.14)", format: ->(v) { format_elevation(v) } %>
         <% if type.pace? %>
-          <%= render "activities/chart", title: "Pace", series: @stream.series(:pace_s_per_km), x: @stream.series(:distance_m),
+          <%= render "activities/chart", title: "Pace (#{pace_unit})", series: @stream.series(:pace_s_per_km), x: @stream.series(:distance_m),
                 stroke: "#f59e0b", fill: "rgba(245,158,11,0.12)", format: ->(v) { format_pace(v) } %>
         <% else %>
           <% factor = imperial? ? 2236.936 : 3600.0 %>
@@ -94,7 +101,7 @@
           <%= render "activities/chart", title: "Speed (#{imperial? ? 'mph' : 'km/h'})", series: speed, x: @stream.series(:distance_m),
                 stroke: "#38bdf8", fill: "rgba(56,189,248,0.12)", format: ->(v) { "#{v} #{imperial? ? 'mph' : 'km/h'}" } %>
         <% end %>
-        <%= render "activities/chart", title: "Heart rate", series: @stream.series(:heart_rate), x: @stream.series(:distance_m),
+        <%= render "activities/chart", title: "Heart rate (bpm)", series: @stream.series(:heart_rate), x: @stream.series(:distance_m),
               stroke: "#fb7185", fill: "rgba(251,113,133,0.12)", format: ->(v) { "#{v.round} bpm" } %>
         <%= render "activities/chart", title: "Cadence (#{cadence_unit})", series: @stream.series(:cadence), x: @stream.series(:distance_m),
               stroke: "#38bdf8", fill: "rgba(56,189,248,0.10)", format: ->(v) { "#{v.round} #{cadence_unit}" } %>

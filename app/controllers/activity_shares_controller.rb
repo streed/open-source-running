@@ -16,6 +16,6 @@ class ActivitySharesController < ApplicationController
   private
 
   def set_activity
-    @activity = current_user.activities.find(params[:activity_id])
+    @activity = current_user.activities.find_by!(public_id: params[:activity_id])
   end
 end

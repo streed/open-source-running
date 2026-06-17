@@ -39,4 +39,15 @@ RSpec.describe Integrations::CompleteConnection do
   it "fails for an unknown provider" do
     expect(described_class.call(user: user, provider: "polar", auth: auth).failure).to eq(:unknown_provider)
   end
+
+  # audit D-2: refuse to link an external account already connected to someone else
+  # rather than hijacking it.
+  it "fails with :already_linked when another user owns the external account" do
+    create(:user).provider_connections.create!(provider: "garmin", external_user_id: "taken", status: :connected)
+
+    expect do
+      result = described_class.call(user: user, provider: "garmin", auth: auth(uid: "taken"))
+      expect(result.failure).to eq(:already_linked)
+    end.not_to change(user.provider_connections, :count)
+  end
 end
