@@ -114,6 +114,42 @@ RSpec.describe Metrics::Calculator do
       result = described_class.call(track_of(points), activity_type: "run").value!
       expect(result.distance_meters).to be < 1000
     end
+
+    it "counts steady motion under 1 Hz GPS quantisation as moving, not stopped" do
+      # A runner moving steadily, but the GPS only refreshes position every other
+      # second: each still second reads ~0 m/s and each refresh reads double speed.
+      # Thresholding the RAW per-segment speed calls ~half of it stopped (the real
+      # 2h11m trail run that reported 1h20m moving); the smoothed speed restores the
+      # true ~2 m/s so virtually all of it counts as moving.
+      t0 = Time.utc(2024, 6, 1, 12, 0, 0)
+      dlat = 4.0 / 111_320.0 # ~4 m advance per refresh, every 2nd second
+      points = (0...120).map { |i| point(45.0 + (i / 2) * dlat, -122.0, t0 + i) }
+      result = described_class.call(track_of(points), activity_type: "run").value!
+
+      # Raw-speed thresholding would yield ~0.5 here; smoothing gives ~1.0.
+      expect(result.moving_time_seconds).to be >= 0.9 * result.elapsed_time_seconds
+    end
+
+    it "never emits an absurd pace for a near-stationary fix" do
+      # Move, stand still amid sub-metre GPS drift, then move again. The drift
+      # smooths to a tiny speed whose 1000/speed would explode (a stop once produced
+      # 2.5e19 s/km); gating the pace stream on moving? caps it at the threshold pace
+      # and leaves a gap in the chart instead of a wild spike.
+      t0 = Time.utc(2024, 6, 1, 12, 0, 0)
+      rng = Random.new(42)
+      step = 3.0 / 111_320.0
+      pos = 45.0
+      points = (0...90).map do |i|
+        moving = i < 30 || i >= 60
+        pos += moving ? step : rng.rand(-1.0..1.0) / 111_320.0 # ±1 m drift while stopped
+        point(pos, -122.0, t0 + i)
+      end
+      paces = described_class.call(track_of(points), activity_type: "run").value!.streams["pace_s_per_km"]
+
+      slowest = (1000.0 / ActivityType.for("run").moving_threshold_mps).ceil
+      expect(paces.compact.max).to be <= slowest
+      expect(paces).to include(nil) # the stopped stretch is a gap, not a fake pace
+    end
   end
 
   describe "accuracy under elevation/sampling noise" do

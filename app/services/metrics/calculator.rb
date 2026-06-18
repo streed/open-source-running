@@ -91,8 +91,16 @@ module Metrics
       end
     end
 
+    # A segment counts as moving when its SMOOTHED speed (the same ±SPEED_SMOOTHING
+    # window the pace stream uses) clears the type's threshold. Thresholding the raw
+    # per-segment speed badly undercounts moving time on 1 Hz tracks: GPS position
+    # quantisation makes many one-second segments report ~0 m/s followed by a
+    # double-speed "catch-up" segment, so a continuously moving runner reads as
+    # stopped roughly half the time (a real 2h11m trail run measured 1h20m moving).
+    # Smoothing collapses that sub-second jitter back to the true sustained speed,
+    # while genuine stops longer than the window still smooth to ~0 and are excluded.
     def moving?(index)
-      @seg_speed[index] >= @type.moving_threshold_mps
+      @smoothed_speed[index] >= @type.moving_threshold_mps
     end
 
     def moving_seconds
@@ -370,7 +378,11 @@ module Metrics
         "elevation_m" => idx.map { |i| @smoothed_elev[i]&.round(1) },
         "heart_rate" => idx.map { |i| @points[i].heart_rate },
         "cadence" => idx.map { |i| @points[i].cadence&.*(cadence_multiplier) },
-        "pace_s_per_km" => idx.map { |i| @smoothed_speed[i].positive? ? (1000.0 / @smoothed_speed[i]).round : nil },
+        # Pace only while moving. Gating on moving? (smoothed speed ≥ threshold)
+        # rather than merely positive keeps a near-stationary fix — whose smoothed
+        # speed can be float residue like 4e-20 — from blowing 1000/speed up into an
+        # absurd pace (one stop once produced 2.5e19 s/km); the chart shows a gap.
+        "pace_s_per_km" => idx.map { |i| moving?(i) ? (1000.0 / @smoothed_speed[i]).round : nil },
         "grade_pct" => idx.map { |i| (@grade[i] * 100).round(1) }
       }
     end
